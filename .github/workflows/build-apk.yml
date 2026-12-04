@@ -111,6 +111,30 @@ jobs:
             exit 1
           fi
 
+      - name: 失败时回传导入日志到本 commit
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          p = 'import.log'
+          if not os.path.exists(p):
+              print('no import.log'); raise SystemExit(0)
+          body = open(p, encoding='utf-8', errors='replace').read()[-40000:]
+          url = "https://api.github.com/repos/%s/commits/%s/comments" % (
+              os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_SHA'])
+          req = urllib.request.Request(url, method='POST',
+              data=json.dumps({"body": "```text\n" + body + "\n```"}).encode(),
+              headers={"Authorization": "Bearer " + os.environ['GH_TOKEN'],
+                       "Accept": "application/vnd.github+json",
+                       "Content-Type": "application/json"})
+          try:
+              print('comment HTTP', urllib.request.urlopen(req, timeout=30).status)
+          except Exception as e:
+              print('comment failed', e)
+          PY
+
       - name: 运行时冒烟测试（主场景实际跑 90 帧）
         run: |
           set +e
