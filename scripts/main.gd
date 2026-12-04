@@ -663,7 +663,7 @@ func _build_card_strip(base: Control) -> void:
 	_card_strip.add_child(outer)
 	outer.add_child(_label("人物卡 / 服装卡 · 点卡即换（卡面为独立 PNG 资产）", 11, Color8(143, 227, 192)))
 
-	var scroll_cards := HScrollContainer.new()
+	var scroll_cards := ScrollContainer.new()
 	scroll_cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll_cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	outer.add_child(scroll_cards)
