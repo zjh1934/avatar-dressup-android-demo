@@ -85,18 +85,27 @@ jobs:
           grep -n 'package/unique_name' export_presets.cfg
 
       - name: 导入资源 / 校验 GDScript 与模型
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          "$GODOT_BIN" --headless --path . --editor --quit 2>&1 | tee import.log
+          "$GODOT_BIN" --headless --path . --editor --quit 2>&1 | tee import.log || true
           echo "----- Godot 导入日志摘要 -----"
-          tail -n 80 import.log
+          tail -n 120 import.log
+          tail -n 120 import.log > import_tail.log || true
+          # 失败也留一份日志在 commit 评论里，方便查 GDScript 编译错误
+          gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+            -F body=@import_tail.log > /dev/null || true
           test -s assets/models/Soldier.glb
           test -s assets/models/CesiumMan.glb
           test -s assets/models/Fox.glb
           test -s assets/fonts/ui_zh.ttf
           test -s android/debug.keystore
           # 只拦真正的脚本编译错误，避免无关 WARNING 误杀
-          ! grep -iE 'SCRIPT ERROR|Parse Error|main\.gd.*(error|invalid|not declared)' import.log
+          if grep -iE 'SCRIPT ERROR|Parse Error|main\.gd.*(error|invalid|not declared)' import.log; then
+            echo "::error::GDScript 编译错误，日志已回传到本 commit 的评论"
+            exit 1
+          fi
 
       - name: 留存导入日志（失败时也能查）
         if: always()
