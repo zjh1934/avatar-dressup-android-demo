@@ -97,12 +97,14 @@ jobs:
           test -s assets/fonts/ui_zh.ttf
           test -s android/debug.keystore
           for f in char_male char_female outfit_trench outfit_hoodie outfit_field outfit_leather outfit_knit outfit_coat; do
-            test -s "assets/cards/$f.jpg"
+            test -s "assets/cards/$f.png"
           done
+          test -s assets/cards/cards.json
           for f in city_backdrop glass_facade brick_wall asphalt sidewalk; do
             test -s "assets/world/$f.jpg"
           done
           echo "  卡面 8 张 + 街区贴图 5 张齐全"
+          python3 tools/build_cards.py --verify
           python3 - <<'PY'
           import json, sys
           d = json.load(open('assets/models/human_meta.json'))
@@ -153,12 +155,20 @@ jobs:
             echo "::error::PNG 人物卡/服装卡衣橱没有构建成功"
             exit 1
           fi
+          if ! grep -q '\[CARD\] activated=0' runtime.log; then
+            echo "::error::点卡没有触发角色重建（读卡重建链路断了）"
+            exit 1
+          fi
+          if ! grep -q '\[CARD\] id=char_male' runtime.log; then
+            echo "::error::PNG tEXt / 明文镜像里的角色数据没有被读出来"
+            exit 1
+          fi
           if [ "$RC" != "0" ]; then
             echo "::error::Godot 退出码异常 RC=$RC"
             exit 1
           fi
-          grep -E '\[SMOKE\]|\[HUMAN\]' runtime.log
-          echo "冒烟测试通过：真 3D 真人加载、34 个 morph 可驱动、骨架动画帧循环正常"
+          grep -E '\[SMOKE\]|\[HUMAN\]|\[CARDS\]|\[CARD\]' runtime.log
+          echo "冒烟测试通过：真 3D 真人加载、34 morph 可驱动、卡片数据已读出并触发重建"
 
       - name: 导出横屏 debug APK
         run: |
@@ -219,7 +229,7 @@ jobs:
           z = zipfile.ZipFile('avatar-dressup-demo.apk')
           n = z.namelist()
           human = [k for k in n if 'HumanRealistic' in k]
-          cards = [k for k in n if k.startswith('assets/assets/cards/')]
+          cards = [k for k in n if k.startswith('assets/assets/cards/') and k.endswith(('.png', '.json'))]
           world = [k for k in n if k.startswith('assets/assets/world/')]
           print('  APK 内写实真人导入产物:', human[:6], '共', len(human), '条')
           print('  APK 内卡面条目:', len(cards), '街区贴图条目:', len(world))
@@ -288,7 +298,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.1.0
-          name: v0.1.0 · 写实街区 + PNG 卡片衣橱版 APK
+          name: v0.1.0 · PNG 数据卡重建版 APK
           body_path: RELEASE_NOTES.md
           files: avatar-dressup-demo.apk
           draft: false

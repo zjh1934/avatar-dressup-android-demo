@@ -16,8 +16,8 @@ namespace AvatarDressUp.Editor
     public static class BuildAndroid
     {
         const string PackageName = "com.yuanbao.avatardressup";
-        const string VersionName = "0.4.0";
-        const int VersionCode = 4;
+        const string VersionName = "0.5.0";
+        const int VersionCode = 5;
 
         public static void Perform()
         {

@@ -24,10 +24,13 @@ Unity Hub → New Project → 选 **3D (URP)** 模板 → 名字 `AvatarDressUp`
 3. **角色**：拖入写实角色 prefab（MetaHuman 导出 / Character Creator 5 导出），确认它带 `SkinnedMeshRenderer` + BlendShape + `Animator`。
 4. **主骨架**：角色身上挂 `AvatarCustomizer`，把骨架根节点拖到 `masterSkeletonRoot`、身体网格拖到 `bodyMesh`、填好 `morphNames`（与模型导出的 BlendShape 名一致）。
 5. **漫游**：角色挂 `CharacterController` + `ThirdPersonAvatarController`，把 Main Camera 拖到 `followCamera`。
-6. **卡片栏**：Canvas 上挂 `CardWardrobeUIController`，把 `Assets/Fonts/ui_zh.ttf` 拖到 `font`，把 `AvatarCustomizer` 拖到 `customizer`。`cardRoot` 留空时脚本会自动在屏幕底部生成一条横向卡片栏。
+6. **卡片栏**：Canvas 上挂 `CardWardrobeUIController`，把 `Assets/Fonts/ui_zh.ttf` 拖到 `font`，把 `AvatarCustomizer` 拖到 `customizer`，可选把两个 Text 拖到 `statusText` / `toastText` 看读卡反馈。`cardRoot` 留空时脚本会自动在屏幕底部生成一条横向卡片栏。
+   - 卡面在 `Assets/StreamingAssets/Cards/*.png`，每张 PNG 的 `tEXt:avatarcard` 里内嵌完整角色数据（17 组 morph 权重、肤色发色瞳色、妆容、10 个部位、上下装/鞋颜色、光泽）；
+   - 点**人物卡** = 连脸型一起重建；点**服装卡** = 只换搭配、脸型保留；
+   - 若 PNG 元数据读取失败，`AvatarCardCodec` 会自动回退读同目录 `cards.json`。
 7. **横屏**：Canvas Scaler 设 `Scale With Screen Size`，参考分辨率 **1280×720**。
 
-点 Play：左半屏拖动走动、右半屏拖动转视角、底部点卡换装、捏脸滑条驱动 morph。
+点 Play：左半屏拖动走动、右半屏拖动转视角、底部点卡**整个人换样**、捏脸滑条驱动 morph（不是整体缩放）。Console 里应看到 `[CARDS] loaded=8` 与 `[CARD] activated=0 ...`。
 
 ## 3. Player Settings（决定「不用卸载」）
 
@@ -36,7 +39,7 @@ Edit → Project Settings → Player → Android：
 | 项 | 值 |
 |---|---|
 | Package Name | `com.yuanbao.avatardressup`（**不许改**） |
-| Version | `0.4.0`，Bundle Version Code `4` |
+| Version | `0.5.0`，Bundle Version Code `5` |
 | Minimum API | Android 7.0 (24) |
 | Target API | 35（Google Play 2026 起新包要求 API 36，出海外前核对当年规则） |
 | Default Orientation | **Landscape Left** |

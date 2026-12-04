@@ -130,6 +130,73 @@ namespace AvatarDressUp
             Save();
         }
 
+        /// <summary>
+        /// I 社式读卡：人物卡重建整个人（脸型 morph / 肤色 / 发色 / 瞳色 / 妆容 /
+        /// 10 个部位服装 / 上·下装·鞋颜色 / 材质光泽）；服装卡只换搭配，保留脸型。
+        /// 这是「点卡有用」的核心，不是只换一张图。
+        /// </summary>
+        public void ApplyCard(AvatarCardCodec.CardPayload c, bool rebuildFace)
+        {
+            if (c == null) return;
+            if (rebuildFace && c.morph_values != null && bodyMesh != null)
+            {
+                for (int i = 0; i < c.morph_values.Length && i < bodyMesh.sharedMesh.blendShapeCount; i++)
+                    bodyMesh.SetBlendShapeWeight(i, Mathf.Clamp01(c.morph_values[i]) * 100f);
+            }
+
+            CurrentTopColor = AvatarCardCodec.ToColor(c.top);
+            CurrentBottomColor = AvatarCardCodec.ToColor(c.bottom);
+            CurrentShoeColor = AvatarCardCodec.ToColor(c.shoes);
+            CurrentSkinColor = AvatarCardCodec.ToColor(c.skin);
+            CurrentHairColor = AvatarCardCodec.ToColor(c.hair);
+            CurrentIrisColor = AvatarCardCodec.ToColor(c.iris);
+            CurrentGloss = c.gloss;
+            CurrentBlush = c.blush;
+            CurrentLip = c.lip;
+
+            // 材质层：肤色保留皮肤贴图细节，只做色调偏移；衣服主体上色
+            if (bodyMesh != null)
+            {
+                var m = new Material(bodyMesh.sharedMaterial);
+                m.color = new Color(0.72f + CurrentSkinColor.r * 0.5f,
+                                    0.66f + CurrentSkinColor.g * 0.44f,
+                                    0.60f + CurrentSkinColor.b * 0.40f, 1f);
+                bodyMesh.material = m;
+            }
+            ReTintParts();
+            CurrentOutfitIndex = Mathf.Max(0, Array.IndexOf(new[] { "coord_trench", "coord_hoodie",
+                "coord_field", "coord_leather", "coord_knit", "coord_coat" }, c.id));
+            if (c.slots != null) SlotStates = (int[])c.slots.Clone();
+            CurrentCharacterId = rebuildFace ? c.id : CurrentCharacterId;
+            Save();
+        }
+
+        public Color CurrentTopColor = new Color(0.18f, 0.29f, 0.39f);
+        public Color CurrentBottomColor = Color.gray;
+        public Color CurrentShoeColor = Color.black;
+        public Color CurrentSkinColor = new Color(0.91f, 0.73f, 0.61f);
+        public Color CurrentHairColor = new Color(0.16f, 0.12f, 0.10f);
+        public Color CurrentIrisColor = new Color(0.23f, 0.16f, 0.12f);
+        public float CurrentGloss = 0.35f, CurrentBlush = 0.12f, CurrentLip = 0.10f;
+
+        void ReTintParts()
+        {
+            if (activeParts == null) return;
+            foreach (var p in activeParts)
+            {
+                if (p == null || p.material == null) continue;
+                var m = p.material;
+                string n = p.gameObject.name.ToLowerInvariant();
+                if (n.Contains("bottom") || n.Contains("cape")) m.color = CurrentBottomColor;
+                else if (n.Contains("shoe") || n.Contains("prop") || n.Contains("glass")) m.color = CurrentShoeColor;
+                else if (n.Contains("hair")) m.color = CurrentHairColor;
+                else m.color = CurrentTopColor;
+                float r = Mathf.Clamp01(0.95f - CurrentGloss * 0.65f);
+                if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 1f - r);
+                if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", CurrentGloss * 0.3f);
+            }
+        }
+
         static void CollectBones(Transform root, List<Transform> outList)
         {
             if (root == null) return;

@@ -1,5 +1,23 @@
 # 变更记录
 
+## [0.5.0] - 2026-12-04 · I 社式 PNG 数据卡：点卡重建整个人
+
+### 修复（上一版卡片点了没用）
+- 卡片点击改为**坐标直接命中** `_card_index_at()`，不再依赖 Button 信号，安卓触摸必达；命中后有高亮边框、toast、状态栏三重反馈。
+- `_apply_look()` 一次重建肤色 / 发色 / 瞳色 / 妆容 / 上衣 / 下装 / 鞋 / 材质光泽 / 10 个部位，点卡整个人明显换样；此前只改小挂件颜色，视觉上等于没变。
+- 加跟随相机的正面补光，发壳缩小只盖头顶露出脸，眼球可换瞳色、加腮红，人物不再是黑剪影 / 头是个球。
+
+### 新增
+- **PNG 内嵌数据卡**：8 张卡改用合法 PNG 的 `tEXt:avatarcard` 块存完整角色数据（17 组 morph 权重、肤色发色瞳色、妆容、10 部位、上下装/鞋颜色、光泽）。`tools/build_cards.py` 生成/校验，`assets/cards/cards.json` 明文镜像兜底（适配导出 APK 后 PNG 被引擎重映射）。
+- **人物卡 / 服装卡语义分离**：人物卡连脸型体型重建；服装卡只换搭配保留脸型（对应 I 社 `UserData/chara` 与 `UserData/coordinate`）。
+- **捏人换装做扎实**：17 组双向滑条按脸型/五官/身体分组 → 34 个真实 morph；7 项外观细项（肤色/发色/瞳色/腮红/口红/眼影/光泽）；10 个部位独立「无/轻装/重装」且全部挂在共享骨架；随机捏人、重置、保存当前角色为卡（`user://cards/`）。
+- `unity/` 新增 `AvatarCardCodec.cs`（读 PNG tEXt）、重写 `CardWardrobeUIController.cs`、给 `AvatarCustomizer.cs` 加 `ApplyCard()`、扩展 `AvatarCardData.cs`；卡面与 `cards.json` 同步到 `StreamingAssets/Cards/`。
+- CI 新增 `build_cards.py --verify` 与冒烟断言 `[CARD] id=char_male`、`[CARD] activated=0`。
+
+### 边界
+- 捏脸项数量、模型精度、服装资产量仍远低于 I 社；卡面与 3D 模型尚未一一对应。
+
+
 ## [0.4.0] - 2026-12-04 · 写实街区 + PNG 卡片衣橱 + 正式引擎工程
 
 ### 新增

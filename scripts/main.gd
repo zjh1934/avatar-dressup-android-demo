@@ -1,11 +1,13 @@
 extends Node3D
 
-# 写实捏人换装原型 · Godot 4 主场景（横屏）
+# 写实捏人换装 · 卡牌系统 v0.5.0
+# 人 = MakeHuman CC0 参数化真人网格（13,380 顶点 / 34 morph / 23 骨骼蒙皮），
+# 捏脸滑条直接驱动 glTF morph target 顶点位移，不是缩放、不是拼几何体。
 #
-# 人是「真实 3D 真人模型」：MakeHuman CC0 参数化人体网格
-#   13,380 顶点 / 26,756 三角面 / 34 个真实 morph targets / 23 根骨骼蒙皮。
-# 不是用代码拼出来的几何体。捏脸滑条直接驱动 glTF morph target 顶点位移。
-# 生成脚本见 tools/build_human_glb.py，源资产与许可见 assets/models/README.md。
+# 卡片 = 合法 PNG + tEXt:avatarcard 内嵌完整角色数据（I 社式）：
+#   17 组脸型/体型 morph 权重、肤色、发色、瞳色、妆容、10 个部位服装 ID、
+#   上/下装/鞋颜色、材质光泽。读人物卡 = 重建整个人；读服装卡 = 只换搭配。
+#   生成脚本 tools/build_cards.py，卡面来源见 assets/cards/README.md。
 
 const MODEL_HUMAN := "res://assets/models/HumanRealistic.glb"
 const MODEL_SOLDIER := "res://assets/models/Soldier.glb"
@@ -26,10 +28,14 @@ var _anim: AnimationPlayer
 var _camera: Camera3D
 var _body_mat: StandardMaterial3D
 
+var _hair_mat: StandardMaterial3D
+var _iris_mat: StandardMaterial3D
+var _blush_mat: StandardMaterial3D
+var _fill: OmniLight3D
+
 var _morph_mesh: MeshInstance3D
 var _morph_index := {}
 var _morph_count := 0
-var _face_values := {}
 var _is_human := false
 
 var _fox_root: Node3D
@@ -58,73 +64,9 @@ var _current_model_path := MODEL_HUMAN
 var _ui: CanvasLayer
 var _hud_fps: Label
 var _hud_meta: Label
-var _panel: PanelContainer
-var _panel_body: VBoxContainer
-var _panel_mode := ""
-var _sliders := {}
-var _slot_labels := {}
-
-# 17 个双向滑条 → 34 个真实 MakeHuman morph targets
-var _face_defs := [
-	{"k": "face_width", "n": "脸宽",   "neg": "face_width_narrow", "pos": "face_width_wide",  "cat": "face"},
-	{"k": "face_fat",   "n": "脸颊",   "neg": "face_fat_thin",     "pos": "face_fat_full",   "cat": "face"},
-	{"k": "face_age",   "n": "年龄感", "neg": "face_age_young",    "pos": "face_age_old",    "cat": "face"},
-	{"k": "cheek",      "n": "颧骨",   "neg": "cheek_low",         "pos": "cheek_high",      "cat": "face"},
-	{"k": "chin",       "n": "下颌",   "neg": "chin_narrow",       "pos": "chin_wide",       "cat": "face"},
-	{"k": "chin_len",   "n": "下巴长", "neg": "chin_short",        "pos": "chin_long",       "cat": "face"},
-	{"k": "nose_h",     "n": "鼻高",   "neg": "nose_short",        "pos": "nose_long",       "cat": "face"},
-	{"k": "nose_w",     "n": "鼻宽",   "neg": "nose_thin",         "pos": "nose_wide",       "cat": "face"},
-	{"k": "eye",        "n": "眼大小", "neg": "eye_small",         "pos": "eye_large",       "cat": "face"},
-	{"k": "mouth",      "n": "嘴宽",   "neg": "mouth_narrow",      "pos": "mouth_wide",      "cat": "face"},
-	{"k": "shoulder",   "n": "肩宽",   "neg": "shoulder_narrow",   "pos": "shoulder_wide",   "cat": "body"},
-	{"k": "waist",      "n": "腰围",   "neg": "waist_thin",        "pos": "waist_thick",     "cat": "body"},
-	{"k": "leg",        "n": "腿长",   "neg": "leg_short",         "pos": "leg_long",        "cat": "body"},
-	{"k": "hip",        "n": "臀围",   "neg": "hip_narrow",        "pos": "hip_wide",        "cat": "body"},
-	{"k": "bust",       "n": "胸围",   "neg": "bust_small",        "pos": "bust_large",      "cat": "body"},
-	{"k": "muscle",     "n": "肌肉",   "neg": "muscle_low",        "pos": "muscle_high",     "cat": "body"},
-	{"k": "belly",      "n": "腹部",   "neg": "belly_flat",        "pos": "belly_round",     "cat": "body"}
-]
-
-var _outfit_idx := 0
-var _slot_states: Array = [0, 0, 0, 0]
 var _parts := {}
 var _part_mats := {}
 
-var _outfits := [
-	{"n": "城市通勤", "gear": Color8(200, 205, 210), "slots": [1, 1, 0, 0]},
-	{"n": "周末卫衣", "gear": Color8(232, 228, 216), "slots": [2, 0, 1, 0]},
-	{"n": "户外夹克", "gear": Color8(107, 97, 82),   "slots": [1, 2, 1, 1]},
-	{"n": "夜行黑",   "gear": Color8(21, 24, 28),    "slots": [2, 2, 2, 2]},
-	{"n": "奶油针织", "gear": Color8(138, 111, 92),  "slots": [1, 0, 0, 1]},
-	{"n": "学院蓝",   "gear": Color8(58, 63, 82),    "slots": [0, 1, 1, 0]},
-	{"n": "暖冬大衣", "gear": Color8(42, 33, 28),    "slots": [2, 2, 2, 1]},
-	{"n": "沙漠行动", "gear": Color8(96, 84, 62),    "slots": [1, 2, 0, 2]}
-]
-
-var _slot_names := ["头饰", "肩甲", "披风", "手持"]
-var _slot_styles := ["无", "轻装", "重装"]
-
-# ---- PNG 人物卡 / 服装卡系统 ----
-# 卡面是独立 PNG/JPG 美术资产，UI 里点卡 → 3D 角色实时换装 / 换人。
-# 同一套卡面也放在 unity/Assets/StreamingAssets/Cards 供正式引擎工程复用。
-const CARD_DIR := "res://assets/cards/"
-var _card_defs := [
-	{"t": "char", "n": "都市·男", "img": "char_male.jpg",     "v": "human"},
-	{"t": "char", "n": "备选角色", "img": "char_female.jpg",   "v": "cesium"},
-	{"t": "outfit", "n": "炭灰风衣", "img": "outfit_trench.jpg",  "v": 0},
-	{"t": "outfit", "n": "周末卫衣", "img": "outfit_hoodie.jpg",  "v": 1},
-	{"t": "outfit", "n": "户外夹克", "img": "outfit_field.jpg",   "v": 2},
-	{"t": "outfit", "n": "夜行黑",   "img": "outfit_leather.jpg", "v": 3},
-	{"t": "outfit", "n": "奶油针织", "img": "outfit_knit.jpg",    "v": 4},
-	{"t": "outfit", "n": "暖冬大衣", "img": "outfit_coat.jpg",    "v": 5}
-]
-var _card_buttons: Array = []
-var _card_strip: PanelContainer
-var _card_rect := Rect2()
-
-# HumanRealistic.glb 里 morph targets 的固定顺序（与 tools/build_human_glb.py
-# 的 MORPH_DEFS 一一对应）。按索引绑定，避免依赖 Godot 对 extras.targetNames
-# 的命名策略；不同 Godot 版本可能把 morph 命名为 "Morph 0" 之类。
 const MORPH_ORDER := [
 	"face_width_narrow", "face_width_wide",
 	"face_fat_thin", "face_fat_full",
@@ -154,29 +96,29 @@ func _ready() -> void:
 	_font = load("res://assets/fonts/ui_zh.ttf") as Font
 
 	for d in _face_defs:
-		_face_values[d["k"]] = 0.5
+		_face_values[String(d["k"])] = 0.5
 
 	_build_world()
 	_build_character(MODEL_HUMAN)
 	_build_fox()
+	_load_cards()
 	_build_ui()
+	if _cards.size() > 0:
+		_activate_card(0)
 	_apply_morphs()
-	_apply_outfit(0)
+	_apply_look()
 
-	# CI headless 冒烟测试靠这行确认：真模型加载、骨骼数、动画段数、morph 数
-	print("[SMOKE] _ready ok: model=%s bones=%d anims=%d morphs=%d" % [
+	print("[SMOKE] _ready ok: model=%s bones=%d anims=%d morphs=%d cards=%d" % [
 		_current_model_path.get_file(),
 		_skeleton.get_bone_count() if _skeleton != null else 0,
 		_anim.get_animation_list().size() if _anim != null else 0,
-		_morph_count
+		_morph_count, _cards.size()
 	])
 	if _morph_count > 0:
-		# 真调用一次，证明 set_blend_shape_value 可用（不是只看数量）
 		_morph_mesh.set_blend_shape_value(0, 0.0)
 		print("[SMOKE] blend_shape_value called OK")
 
 
-# ---------------------------------------------------------------- 世界：写实城市街区
 func _tex_mat(path: String, uv: Vector3, tint: Color = Color(1, 1, 1, 1)) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = load(path) as Texture2D
@@ -336,6 +278,14 @@ func _build_world() -> void:
 	_camera.current = true
 	add_child(_camera)
 
+	# 正面补光：跟随相机，避免人物在夕阳逆光里变成黑剪影
+	_fill = OmniLight3D.new()
+	_fill.light_color = Color8(210, 226, 245)
+	_fill.light_energy = 1.6
+	_fill.omni_range = 14.0
+	_fill.shadow_enabled = false
+	add_child(_fill)
+
 
 # ---------------------------------------------------------------- 人物（真 3D 真人模型）
 func _build_character(path: String) -> void:
@@ -411,18 +361,9 @@ func _build_character(path: String) -> void:
 func _build_attachments() -> void:
 	if _skeleton == null:
 		return
-	var defs := [
-		{"k": "hat",  "bones": ["head", "Head", "mixamorig:Head"],
-		 "mesh": "sphere", "size": Vector3(0.34, 0.20, 0.34), "off": Vector3(0, 0.11, 0)},
-		{"k": "pad",  "bones": ["l_shoulder", "r_shoulder", "LeftArm", "mixamorig:LeftArm"],
-		 "mesh": "box", "size": Vector3(0.30, 0.16, 0.30), "off": Vector3(0, 0.10, 0)},
-		{"k": "cape", "bones": ["spine1", "spine2", "Spine2", "mixamorig:Spine2"],
-		 "mesh": "box", "size": Vector3(0.60, 0.78, 0.07), "off": Vector3(0, -0.18, -0.20)},
-		{"k": "prop", "bones": ["r_hand", "l_hand", "RightHand", "mixamorig:RightHand"],
-		 "mesh": "cylinder", "size": Vector3(0.05, 0.62, 0.05), "off": Vector3(0, -0.24, 0)}
-	]
-	for d in defs:
-		var idx := _find_bone_any(d["bones"])
+	# 10 个独立部位，全部挂在共享骨架上，随骨骼动画摆动
+	for d in _slot_defs:
+		var idx := _find_bone_any([String(d["bone"])])
 		if idx < 0:
 			continue
 		var ba := BoneAttachment3D.new()
@@ -430,12 +371,13 @@ func _build_attachments() -> void:
 		ba.bone_idx = idx
 
 		var part := MeshInstance3D.new()
-		if d["mesh"] == "sphere":
+		var shape := String(d["shape"])
+		if shape == "sphere":
 			var sm := SphereMesh.new()
 			sm.radius = 0.5
 			sm.height = 1.0
 			part.mesh = sm
-		elif d["mesh"] == "cylinder":
+		elif shape == "cylinder":
 			var cm := CylinderMesh.new()
 			cm.top_radius = 0.5
 			cm.bottom_radius = 0.5
@@ -449,18 +391,32 @@ func _build_attachments() -> void:
 		part.position = d["off"]
 
 		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color8(200, 205, 210)
-		mat.metallic = 0.3
-		mat.roughness = 0.55
+		mat.albedo_color = Color8(120, 130, 140)
+		mat.metallic = 0.2
+		mat.roughness = 0.7
 		part.material_override = mat
 		ba.add_child(part)
-		_parts[d["k"]] = part
-		_part_mats[d["k"]] = mat
+		_parts[String(d["k"])] = part
+		_part_mats[String(d["k"])] = mat
+
+		# 鞋 / 手套这类成对部位，在镜像骨骼上再挂一份
+		if String(d["k"]) == "shoes" or String(d["k"]) == "gloves":
+			var mirror_bone := "r_foot" if String(d["k"]) == "shoes" else "r_hand"
+			var mi := _find_bone_any([mirror_bone])
+			if mi >= 0:
+				var ba2 := BoneAttachment3D.new()
+				_skeleton.add_child(ba2)
+				ba2.bone_idx = mi
+				var part2 := MeshInstance3D.new()
+				part2.mesh = part.mesh
+				part2.scale = d["size"]
+				part2.position = d["off"]
+				part2.material_override = mat
+				ba2.add_child(part2)
+				_parts[String(d["k"]) + "_r"] = part2
 
 
 func _build_head_props() -> void:
-	# 真人模型的可拆配件：短发壳 + 双眼球。主体仍是 MakeHuman 真人网格，
-	# 这里只是 MakeHuman 系统资产里 hair / eyes proxy 的极简替身。
 	if _skeleton == null:
 		return
 	var idx := _find_bone_any(["head", "Head", "mixamorig:Head"])
@@ -470,25 +426,27 @@ func _build_head_props() -> void:
 	_skeleton.add_child(ba)
 	ba.bone_idx = idx
 
-	var hair_mat := StandardMaterial3D.new()
-	hair_mat.albedo_color = Color8(42, 32, 28)
-	hair_mat.roughness = 0.9
+	# 发壳：只盖头顶，不再是个整球把脸糊住
+	_hair_mat = StandardMaterial3D.new()
+	_hair_mat.albedo_color = Color8(42, 32, 28)
+	_hair_mat.roughness = 0.9
 	var hair := MeshInstance3D.new()
 	var hs := SphereMesh.new()
 	hs.radius = 0.5
 	hs.height = 1.0
 	hair.mesh = hs
-	hair.scale = Vector3(0.235, 0.205, 0.235)
-	hair.position = Vector3(0, 0.075, -0.012)
-	hair.material_override = hair_mat
+	hair.scale = Vector3(0.235, 0.115, 0.245)
+	hair.position = Vector3(0, 0.115, -0.020)
+	hair.material_override = _hair_mat
 	ba.add_child(hair)
 
+	# 眼白 + 可换瞳色
 	var white := StandardMaterial3D.new()
 	white.albedo_color = Color8(238, 236, 230)
 	white.roughness = 0.35
-	var iris := StandardMaterial3D.new()
-	iris.albedo_color = Color8(58, 40, 30)
-	iris.roughness = 0.3
+	_iris_mat = StandardMaterial3D.new()
+	_iris_mat.albedo_color = Color8(58, 40, 30)
+	_iris_mat.roughness = 0.30
 	for sx in [-1.0, 1.0]:
 		var ox := float(sx) * 0.033
 		var eye := MeshInstance3D.new()
@@ -507,8 +465,23 @@ func _build_head_props() -> void:
 		pupil.mesh = ps
 		pupil.scale = Vector3(0.012, 0.012, 0.010)
 		pupil.position = Vector3(ox, 0.034, 0.128)
-		pupil.material_override = iris
+		pupil.material_override = _iris_mat
 		ba.add_child(pupil)
+
+	# 腮红 / 口红：按妆容滑条改色与浓度
+	_blush_mat = StandardMaterial3D.new()
+	_blush_mat.albedo_color = Color8(214, 108, 108, 120)
+	_blush_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	for sx in [-1.0, 1.0]:
+		var cheek := MeshInstance3D.new()
+		var cs := SphereMesh.new()
+		cs.radius = 0.5
+		cs.height = 1.0
+		cheek.mesh = cs
+		cheek.scale = Vector3(0.055, 0.030, 0.012)
+		cheek.position = Vector3(float(sx) * 0.072, -0.012, 0.098)
+		cheek.material_override = _blush_mat
+		ba.add_child(cheek)
 
 
 func _find_bone_any(candidates: Array) -> int:
@@ -565,366 +538,6 @@ func _build_fox() -> void:
 	_fox_root.position = Vector3(-7, 0, -6)
 
 
-# ---------------------------------------------------------------- 横屏 UI
-func _stylebox(color: Color, radius: int) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = color
-	sb.set_corner_radius_all(radius)
-	return sb
-
-
-func _label(text: String, size: int, color: Color) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	return l
-
-
-func _build_ui() -> void:
-	_ui = CanvasLayer.new()
-	add_child(_ui)
-	var base := Control.new()
-	base.set_anchors_preset(Control.PRESET_FULL_RECT)
-	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if _font != null:
-		var theme := Theme.new()
-		theme.default_font = _font
-		theme.default_font_size = 14
-		base.theme = theme
-	_ui.add_child(base)
-
-	_hud_meta = _label("写实真人 · 城市街区 · PNG 卡片 · com.yuanbao.avatardressup · v0.4.0 · 固定签名", 13, Color8(180, 205, 220))
-	_hud_meta.position = Vector2(16, 10)
-	base.add_child(_hud_meta)
-
-	_hud_fps = _label("-- FPS", 15, Color8(143, 227, 192))
-	_hud_fps.position = Vector2(_vw - 120, 10)
-	base.add_child(_hud_fps)
-
-	var hint := _label("左摇杆走动 · 右侧拖动转视角 · 捏脸自动拉近脸部特写", 13, Color8(225, 238, 245))
-	hint.position = Vector2(_vw * 0.5 - 250, 36)
-	base.add_child(hint)
-
-	var joy := Panel.new()
-	joy.position = _joy_origin
-	joy.size = Vector2(140, 140)
-	joy.add_theme_stylebox_override("panel", _stylebox(Color8(12, 24, 32, 130), 70))
-	joy.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	base.add_child(joy)
-	_knob = Panel.new()
-	_knob.size = Vector2(56, 56)
-	_knob.position = Vector2(42, 42)
-	_knob.add_theme_stylebox_override("panel", _stylebox(Color8(143, 227, 192, 220), 28))
-	_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	joy.add_child(_knob)
-
-	var btn_defs := [
-		{"t": "动作", "cb": "_on_action"},
-		{"t": "捏脸", "cb": "_on_face"},
-		{"t": "换装", "cb": "_on_outfit"},
-		{"t": "角色", "cb": "_on_swap"}
-	]
-	for i in range(btn_defs.size()):
-		var b := Button.new()
-		b.text = btn_defs[i]["t"]
-		b.position = Vector2(_vw - 356 + i * 88, _vh - 78)
-		b.size = Vector2(82, 58)
-		b.add_theme_font_size_override("font_size", 15)
-		b.pressed.connect(Callable(self, btn_defs[i]["cb"]))
-		base.add_child(b)
-
-	_panel = PanelContainer.new()
-	_panel.position = Vector2(16, 76)
-	_panel.size = Vector2(310, _vh - 170)
-	_panel.add_theme_stylebox_override("panel", _stylebox(Color8(14, 24, 32, 225), 12))
-	_panel.visible = false
-	base.add_child(_panel)
-
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_panel.add_child(scroll)
-	_panel_body = VBoxContainer.new()
-	_panel_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_panel_body)
-
-	_build_card_strip(base)
-
-
-func _build_card_strip(base: Control) -> void:
-	# 横屏底部：人物卡 + 服装卡，横向滚动，点卡即换装 / 换角色
-	_card_strip = PanelContainer.new()
-	_card_strip.add_theme_stylebox_override("panel", _stylebox(Color8(10, 18, 26, 220), 12))
-	base.add_child(_card_strip)
-
-	var outer := VBoxContainer.new()
-	outer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_card_strip.add_child(outer)
-	outer.add_child(_label("人物卡 / 服装卡 · 点卡即换（卡面为独立 PNG 资产）", 11, Color8(143, 227, 192)))
-
-	var scroll_cards := ScrollContainer.new()
-	scroll_cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll_cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	outer.add_child(scroll_cards)
-	var row := HBoxContainer.new()
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll_cards.add_child(row)
-
-	for i in range(_card_defs.size()):
-		var d: Dictionary = _card_defs[i]
-		var b := Button.new()
-		b.flat = true
-		b.custom_minimum_size = Vector2(100, 138)
-		b.size = Vector2(100, 138)
-		b.mouse_filter = Control.MOUSE_FILTER_STOP
-
-		var tex := TextureRect.new()
-		tex.texture = load(CARD_DIR + d["img"]) as Texture2D
-		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		tex.position = Vector2(2, 0)
-		tex.size = Vector2(96, 112)
-		tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(tex)
-
-		var name_l := _label(d["n"], 11, Color8(232, 240, 246))
-		name_l.position = Vector2(0, 114)
-		name_l.size = Vector2(100, 20)
-		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(name_l)
-
-		if d["t"] == "outfit":
-			b.pressed.connect(_on_card_outfit.bind(int(d["v"]), i))
-		else:
-			b.pressed.connect(_on_card_char.bind(String(d["v"]), i))
-		row.add_child(b)
-		_card_buttons.append(b)
-
-		# 人物卡与服装卡之间加一个分隔
-		if i == 1:
-			var sep := VSeparator.new()
-			sep.custom_minimum_size = Vector2(12, 120)
-			row.add_child(sep)
-
-	_relayout_cards()
-	print("[CARDS] loaded=%d" % _card_buttons.size())
-
-
-func _relayout_cards() -> void:
-	if _card_strip == null:
-		return
-	# 左侧留摇杆，右侧留动作按钮，卡片栏居中
-	_card_strip.position = Vector2(180, _vh - 180)
-	_card_strip.size = Vector2(maxf(320.0, _vw - 540.0), 170)
-	_card_rect = Rect2(_card_strip.position, _card_strip.size)
-	_refresh_cards()
-
-
-func _refresh_cards() -> void:
-	for i in range(_card_buttons.size()):
-		var b: Button = _card_buttons[i]
-		if b == null or not is_instance_valid(b):
-			continue
-		var d: Dictionary = _card_defs[i]
-		var selected := false
-		if d["t"] == "outfit":
-			selected = int(d["v"]) == _outfit_idx
-		else:
-			selected = (String(d["v"]) == "human" and _current_model_path == MODEL_HUMAN) or \
-				(String(d["v"]) == "cesium" and _current_model_path == MODEL_CESIUM)
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color8(20, 34, 44, 210) if selected else Color8(0, 0, 0, 0)
-		sb.set_corner_radius_all(8)
-		sb.set_border_width_all(2)
-		sb.border_color = Color8(143, 227, 192, 255) if selected else Color8(70, 92, 108, 160)
-		b.add_theme_stylebox_override("normal", sb)
-		var hover := sb.duplicate() as StyleBoxFlat
-		b.add_theme_stylebox_override("hover", hover)
-		b.add_theme_stylebox_override("pressed", sb)
-		b.modulate = Color(1, 1, 1, 1) if selected else Color(0.80, 0.86, 0.90, 1)
-
-
-func _on_card_outfit(i: int, _card_i: int) -> void:
-	_on_preset(i)
-	_refresh_cards()
-
-
-func _on_card_char(which: String, _card_i: int) -> void:
-	var path := MODEL_HUMAN if which == "human" else MODEL_CESIUM
-	_build_character(path)
-	_apply_morphs()
-	_apply_outfit(_outfit_idx)
-	_refresh_cards()
-
-
-func _relayout() -> void:
-	var s := get_viewport().get_visible_rect().size
-	if s.x < 10 or s.y < 10:
-		return
-	_vw = s.x
-	_vh = s.y
-	_joy_origin = Vector2(24.0, _vh - 164.0)
-	if _hud_fps != null:
-		_hud_fps.position = Vector2(_vw - 120, 10)
-	if _panel != null:
-		_panel.size = Vector2(310, _vh - 170)
-	_relayout_cards()
-
-
-func _clear_panel() -> void:
-	for c in _panel_body.get_children():
-		_panel_body.remove_child(c)
-		c.queue_free()
-	_sliders.clear()
-	_slot_labels.clear()
-
-
-func _on_face() -> void:
-	if _panel_mode == "face":
-		_panel.visible = false
-		_panel_mode = ""
-		_portrait = false
-		return
-	_panel_mode = "face"
-	_panel.visible = true
-	_portrait = _is_human
-	_clear_panel()
-	_panel_body.add_child(_label("真·顶点级捏脸 · 34 个 MakeHuman morph targets", 12, Color8(127, 151, 168)))
-	_panel_body.add_child(_label("脸部（滑条拉动时相机自动拉近）", 12, Color8(143, 227, 192)))
-	for d in _face_defs:
-		if d["cat"] == "face":
-			_add_slider_row(d)
-	_panel_body.add_child(_label("身体 / 体型", 12, Color8(143, 227, 192)))
-	for d in _face_defs:
-		if d["cat"] == "body":
-			_add_slider_row(d)
-	_panel_body.add_child(_label("滑条中点=中性；左右各驱动一个真实顶点位移目标", 11, Color8(240, 201, 135)))
-
-
-func _add_slider_row(d: Dictionary) -> void:
-	var h := HBoxContainer.new()
-	h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var lab := _label(d["n"], 12, Color8(195, 214, 224))
-	lab.custom_minimum_size = Vector2(70, 0)
-	h.add_child(lab)
-	var s := HSlider.new()
-	s.min_value = 0.0
-	s.max_value = 1.0
-	s.step = 0.01
-	s.value = float(_face_values[d["k"]])
-	s.custom_minimum_size = Vector2(150, 0)
-	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	s.value_changed.connect(_on_slider.bind(d["k"]))
-	h.add_child(s)
-	var val := _label("%.2f" % float(_face_values[d["k"]]), 11, Color8(143, 227, 192))
-	val.custom_minimum_size = Vector2(38, 0)
-	h.add_child(val)
-	_panel_body.add_child(h)
-	_sliders[d["k"]] = val
-
-
-func _on_outfit() -> void:
-	if _panel_mode == "outfit":
-		_panel.visible = false
-		_panel_mode = ""
-		_portrait = false
-		return
-	_panel_mode = "outfit"
-	_panel.visible = true
-	_portrait = false
-	_render_outfit_panel()
-
-
-func _render_outfit_panel() -> void:
-	_clear_panel()
-	_panel_body.add_child(_label("一键套装 · 8 套", 12, Color8(127, 151, 168)))
-	for i in range(_outfits.size()):
-		var b := Button.new()
-		b.text = ("● " if i == _outfit_idx else "○ ") + _outfits[i]["n"]
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.pressed.connect(_on_preset.bind(i))
-		_panel_body.add_child(b)
-	_panel_body.add_child(_label("独立槽位（无 / 轻装 / 重装）", 12, Color8(127, 151, 168)))
-	for i in range(_slot_names.size()):
-		var b := Button.new()
-		b.text = _slot_names[i] + "：" + _slot_styles[_slot_states[i]]
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.pressed.connect(_on_slot.bind(i))
-		_panel_body.add_child(b)
-		_slot_labels[i] = b
-
-
-func _on_slider(value: float, key: String) -> void:
-	_face_values[key] = value
-	if _sliders.has(key):
-		_sliders[key].text = "%.2f" % value
-	_apply_morphs()
-
-
-func _on_preset(i: int) -> void:
-	_outfit_idx = i
-	_slot_states = (_outfits[i]["slots"] as Array).duplicate()
-	_apply_outfit(i)
-	if _panel_mode == "outfit":
-		_render_outfit_panel()
-	_refresh_cards()
-
-
-func _on_slot(i: int) -> void:
-	_slot_states[i] = (_slot_states[i] + 1) % 3
-	_apply_outfit(_outfit_idx)
-	if _slot_labels.has(i):
-		_slot_labels[i].text = _slot_names[i] + "：" + _slot_styles[_slot_states[i]]
-
-
-func _on_action() -> void:
-	_boost = not _boost
-
-
-func _on_swap() -> void:
-	# 写实真人（默认）→ 西装人形 → 军装人形 → 回到写实真人
-	var next := MODEL_CESIUM
-	if _current_model_path == MODEL_CESIUM:
-		next = MODEL_SOLDIER
-	elif _current_model_path == MODEL_SOLDIER:
-		next = MODEL_HUMAN
-	_build_character(next)
-	_apply_morphs()
-	_apply_outfit(_outfit_idx)
-	_refresh_cards()
-
-
-# ---------------------------------------------------------------- morph 捏脸 / 换装
-func _apply_morphs() -> void:
-	if _morph_mesh == null:
-		return
-	for d in _face_defs:
-		var v := float(_face_values[d["k"]])
-		var neg_i := int(_morph_index.get(d["neg"], -1))
-		var pos_i := int(_morph_index.get(d["pos"], -1))
-		if neg_i >= 0:
-			_morph_mesh.set_blend_shape_value(neg_i, clampf((0.5 - v) * 2.0, 0.0, 1.0))
-		if pos_i >= 0:
-			_morph_mesh.set_blend_shape_value(pos_i, clampf((v - 0.5) * 2.0, 0.0, 1.0))
-
-
-func _apply_outfit(i: int) -> void:
-	var o: Dictionary = _outfits[i]
-	for k in _part_mats.keys():
-		var m: StandardMaterial3D = _part_mats[k]
-		if m != null:
-			m.albedo_color = o["gear"]
-	var keys := ["hat", "pad", "cape", "prop"]
-	for j in range(keys.size()):
-		if _parts.has(keys[j]):
-			var part: MeshInstance3D = _parts[keys[j]]
-			if part != null and is_instance_valid(part):
-				part.visible = _slot_states[j] > 0
-
-
-# ---------------------------------------------------------------- 动画 / 输入 / 主循环
 func _drive_rig(delta: float, moving: bool) -> void:
 	if _skeleton == null:
 		return
@@ -968,15 +581,698 @@ func _pick_anim(want: String, fallback: String) -> String:
 	return names[0] if names.size() > 0 else ""
 
 
+# ---------------------------------------------------------------- 卡片数据（I 社式：PNG tEXt 自带角色数据）
+const CARD_MAGIC := "avatarcard"
+var _cards: Array = []
+var _active_card := -1
+var _card_char_name := "自定义"
+var _card_outfit_name := "自定义"
+
+# 当前角色完整状态（读卡 / 捏脸 / 换装都写这里，再由 _apply_look 一次性重建外观）
+var _look := {
+	"morphs": {}, "skin": 0.40, "hair": 0.18, "iris": 0.30,
+	"blush": 0.12, "lip": 0.10, "shadow": 0.10, "gloss": 0.35,
+	"top": Color8(47, 74, 99), "bottom": Color8(38, 44, 52),
+	"shoes": Color8(28, 30, 34), "slots": [1, 0, 1, 1, 1, 0, 0, 0, 0, 0]
+}
+var _face_values := {}
+
+# I 社式分类：脸型 / 五官 / 身体
+var _face_defs := [
+	{"k":"face_width","n":"脸宽","neg":"face_width_narrow","pos":"face_width_wide","g":"脸型"},
+	{"k":"face_fat","n":"脸颊","neg":"face_fat_thin","pos":"face_fat_full","g":"脸型"},
+	{"k":"face_age","n":"年龄感","neg":"face_age_young","pos":"face_age_old","g":"脸型"},
+	{"k":"cheek","n":"颧骨","neg":"cheek_low","pos":"cheek_high","g":"脸型"},
+	{"k":"chin","n":"下颌","neg":"chin_narrow","pos":"chin_wide","g":"脸型"},
+	{"k":"chin_len","n":"下巴长","neg":"chin_short","pos":"chin_long","g":"脸型"},
+	{"k":"nose_h","n":"鼻高","neg":"nose_short","pos":"nose_long","g":"五官"},
+	{"k":"nose_w","n":"鼻宽","neg":"nose_thin","pos":"nose_wide","g":"五官"},
+	{"k":"eye","n":"眼大小","neg":"eye_small","pos":"eye_large","g":"五官"},
+	{"k":"mouth","n":"嘴宽","neg":"mouth_narrow","pos":"mouth_wide","g":"五官"},
+	{"k":"shoulder","n":"肩宽","neg":"shoulder_narrow","pos":"shoulder_wide","g":"身体"},
+	{"k":"waist","n":"腰围","neg":"waist_thin","pos":"waist_thick","g":"身体"},
+	{"k":"leg","n":"腿长","neg":"leg_short","pos":"leg_long","g":"身体"},
+	{"k":"hip","n":"臀围","neg":"hip_narrow","pos":"hip_wide","g":"身体"},
+	{"k":"bust","n":"胸围","neg":"bust_small","pos":"bust_large","g":"身体"},
+	{"k":"muscle","n":"肌肉","neg":"muscle_low","pos":"muscle_high","g":"身体"},
+	{"k":"belly","n":"腹部","neg":"belly_flat","pos":"belly_round","g":"身体"}
+]
+
+# 外观 / 妆容细项（对 I 社的肤色 / 发色 / 瞳色 / 眼影 / 腮红 / 口红 / 光泽）
+var _look_defs := [
+	{"k":"skin","n":"肤色"}, {"k":"hair","n":"发色"}, {"k":"iris","n":"瞳色"},
+	{"k":"blush","n":"腮红"}, {"k":"lip","n":"口红"}, {"k":"shadow","n":"眼影"},
+	{"k":"gloss","n":"材质光泽"}
+]
+
+# 10 个部位槽位（I 社式分部位换装）
+var _slot_defs := [
+	{"k":"hair","n":"发型","bone":"head","shape":"sphere","size":Vector3(0.225,0.14,0.235),"off":Vector3(0,0.105,-0.018),"col":"hair"},
+	{"k":"hat","n":"帽子","bone":"head","shape":"cylinder","size":Vector3(0.30,0.16,0.30),"off":Vector3(0,0.20,0),"col":"top"},
+	{"k":"top","n":"上衣","bone":"spine2","shape":"box","size":Vector3(0.62,0.66,0.34),"off":Vector3(0,0.02,0),"col":"top"},
+	{"k":"bottom","n":"下装","bone":"pelvis","shape":"box","size":Vector3(0.52,0.48,0.34),"off":Vector3(0,-0.10,0),"col":"bottom"},
+	{"k":"shoes","n":"鞋","bone":"l_foot","shape":"box","size":Vector3(0.20,0.12,0.30),"off":Vector3(0,-0.04,0),"col":"shoes"},
+	{"k":"gloves","n":"手套","bone":"l_hand","shape":"sphere","size":Vector3(0.14,0.16,0.14),"off":Vector3(0,0,0),"col":"top"},
+	{"k":"glasses","n":"眼镜","bone":"head","shape":"box","size":Vector3(0.26,0.055,0.05),"off":Vector3(0,0.035,0.125),"col":"shoes"},
+	{"k":"acc","n":"饰品","bone":"spine2","shape":"sphere","size":Vector3(0.10,0.10,0.055),"off":Vector3(0,0.22,0.19),"col":"top"},
+	{"k":"cape","n":"披风","bone":"spine2","shape":"box","size":Vector3(0.66,0.92,0.08),"off":Vector3(0,-0.22,-0.25),"col":"bottom"},
+	{"k":"prop","n":"手持","bone":"r_hand","shape":"cylinder","size":Vector3(0.055,0.66,0.055),"off":Vector3(0,-0.28,0),"col":"shoes"}
+]
+var _slot_states: Array = [1, 0, 1, 1, 1, 0, 0, 0, 0, 0]
+var _slot_styles := ["无", "轻装", "重装"]
+
+# ---------------------------------------------------------------- 横屏 UI
+var _card_strip: PanelContainer
+var _card_rect := Rect2()
+var _card_w := 88.0
+var _card_gap := 6.0
+var _card_pad := 8.0
+var _card_buttons: Array = []
+var _toast: Label
+var _toast_t := 0.0
+var _status: Label
+var _panel: PanelContainer
+var _panel_body: VBoxContainer
+var _panel_mode := ""
+var _sliders := {}
+var _slot_labels := {}
+
+
+func _stylebox(color: Color, radius: int) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = color
+	sb.set_corner_radius_all(radius)
+	return sb
+
+
+func _label(text: String, size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	return l
+
+
+func _read_card_payload(path: String) -> Dictionary:
+	# 遍历合法 PNG chunk，读 tEXt:avatarcard（base64 JSON）。
+	# 这就是 I 社「图里藏着整个人」的做法，只是把隐写放在标准 tEXt 块而非 IEND 之后，
+	# 好处是文件仍是 100% 合法 PNG，任何引擎都能正常导入成纹理。
+	var d: PackedByteArray = FileAccess.get_file_as_bytes(path)
+	if d.size() < 24:
+		return {}
+	var off: int = 8
+	while off + 8 <= d.size():
+		var ln: int = (int(d[off]) << 24) | (int(d[off + 1]) << 16) | (int(d[off + 2]) << 8) | int(d[off + 3])
+		var typ: String = d.slice(off + 4, off + 8).get_string_from_ascii()
+		if typ == "tEXt" and off + 8 + ln <= d.size():
+			var raw: PackedByteArray = d.slice(off + 8, off + 8 + ln)
+			var z: int = -1
+			for i in range(raw.size()):
+				if raw[i] == 0:
+					z = i
+					break
+			if z > 0 and raw.slice(0, z).get_string_from_ascii() == CARD_MAGIC:
+				var b64: String = raw.slice(z + 1, raw.size()).get_string_from_ascii()
+				var txt: String = Marshalls.base64_to_utf8(b64)
+				var parsed: Variant = JSON.parse_string(txt)
+				if parsed is Dictionary:
+					return parsed
+		off += 12 + ln
+		if typ == "IEND":
+			break
+	return {}
+
+
+const CARD_FILES := ["char_male.png", "char_female.png",
+	"outfit_trench.png", "outfit_hoodie.png", "outfit_field.png",
+	"outfit_leather.png", "outfit_knit.png", "outfit_coat.png"]
+
+
+func _load_cards() -> void:
+	_cards.clear()
+	# 明文镜像：导出 APK 后 PNG 会被 Godot 重映射成导入纹理，
+	# 此时 FileAccess 读不到原始 PNG 字节，逐卡回退到这份数据，读卡照样成立。
+	var mirror := {}
+	var txt: String = FileAccess.get_file_as_string("res://assets/cards/cards.json")
+	var p: Variant = JSON.parse_string(txt)
+	if p is Dictionary:
+		for item in dict_get_cards(p):
+			var it: Dictionary = item
+			mirror[String(it.get("image", ""))] = it
+	for f in CARD_FILES:
+		var d: Dictionary = _read_card_payload("res://assets/cards/" + f)
+		if d.has("id"):
+			d["_src"] = "png"
+			_cards.append(d)
+		elif mirror.has(f):
+			var src: Dictionary = mirror[f]
+			var m: Dictionary = src.duplicate()
+			m["_src"] = "json"
+			_cards.append(m)
+	# 按「人物卡在前、服装卡在后」排
+	_cards.sort_custom(func(a, b):
+		var ka: int = 0 if String(a.get("kind", "")) == "character" else 1
+		var kb: int = 0 if String(b.get("kind", "")) == "character" else 1
+		return ka < kb)
+	print("[CARDS] loaded=%d (PNG tEXt 角色数据 / 明文回退)" % _cards.size())
+	for c in _cards:
+		print("[CARD] id=%s kind=%s name=%s morphs=%d slots=%d src=%s" % [
+			String(c.get("id", "?")), String(c.get("kind", "?")),
+			String(c.get("name", "?")), len_morphs(c), len_slots(c),
+			String(c.get("_src", "png"))])
+
+
+
+func len_morphs(c: Dictionary) -> int:
+	var m: Dictionary = c.get("morphs", {})
+	return m.size()
+
+
+func len_slots(c: Dictionary) -> int:
+	var s: Array = c.get("slots", [])
+	return s.size()
+
+
+func dict_get_cards(p: Variant) -> Array:
+	var d: Dictionary = p
+	return d.get("cards", [])
+
+func _activate_card(i: int) -> void:
+	if i < 0 or i >= _cards.size():
+		return
+	var c: Dictionary = _cards[i]
+	_active_card = i
+	var is_char: bool = String(c.get("kind", "")) == "character"
+
+	# 人物卡：连脸型一起重建；服装卡：只换搭配，保留当前捏脸
+	if is_char:
+		var m: Dictionary = c.get("morphs", {})
+		for k in m.keys():
+			_face_values[String(k)] = clampf(float(m[k]), 0.0, 1.0)
+		_look["skin"] = _rgb_to_skin(c.get("skin", [232, 186, 156]))
+		_look["hair"] = _chan_v(c.get("hair", [38, 29, 25]), 0, 1.6)
+		_look["iris"] = _chan_v(c.get("iris", [58, 40, 30]), 2, 2.2)
+		_card_char_name = String(c.get("name", "?"))
+	else:
+		_card_outfit_name = String(c.get("name", "?"))
+
+	_look["top"] = _arr_to_color(c.get("top", [47, 74, 99]))
+	_look["bottom"] = _arr_to_color(c.get("bottom", [38, 44, 52]))
+	_look["shoes"] = _arr_to_color(c.get("shoes", [28, 30, 34]))
+	_look["gloss"] = clampf(float(c.get("gloss", 0.35)), 0.0, 1.0)
+	_look["iris"] = _chan_v(c.get("iris", [58, 40, 30]), 2, 2.2)
+	var mk: Dictionary = c.get("makeup", {})
+	_look["blush"] = clampf(float(mk.get("blush", 0.12)), 0.0, 1.0)
+	_look["lip"] = clampf(float(mk.get("lip", 0.10)), 0.0, 1.0)
+	_look["shadow"] = clampf(float(mk.get("shadow", 0.10)), 0.0, 1.0)
+	var sl: Array = c.get("slots", [])
+	for j in range(_slot_states.size()):
+		if j < sl.size():
+			_slot_states[j] = clampi(int(sl[j]), 0, 2)
+	_look["slots"] = _slot_states.duplicate()
+
+	_apply_morphs()
+	_apply_look()
+	_refresh_cards()
+	_refresh_status()
+	_show_toast(("已读取【人物卡】%s → 脸型 / 肤色 / 体型 / 全套服装重建" if is_char else "已读取【服装卡】%s → 10 个部位搭配已换，脸型保留") % String(c.get("name", "?")))
+	print("[CARD] activated=%d kind=%s name=%s top=%s" % [i, String(c.get("kind", "")), String(c.get("name", "")), str(_look["top"])])
+
+
+func _arr_to_color(a: Variant) -> Color:
+	var v: Array = a
+	if v == null or v.size() < 3:
+		return Color(0.3, 0.35, 0.4)
+	return Color8(clampi(int(v[0]), 0, 255), clampi(int(v[1]), 0, 255), clampi(int(v[2]), 0, 255))
+
+
+func _chan_v(a: Variant, idx: int, mult: float) -> float:
+	var v: Array = a
+	if v.size() <= idx:
+		return 0.3
+	return clampf(float(v[idx]) / 255.0 * mult, 0.0, 1.0)
+
+
+func _rgb_to_skin(a: Variant) -> float:
+	var v: Array = a
+	if v == null or v.size() < 3:
+		return 0.4
+	return clampf((float(v[0]) + float(v[1]) + float(v[2])) / 765.0, 0.0, 1.0)
+
+
+func _show_toast(s: String) -> void:
+	if _toast != null:
+		_toast.text = s
+		_toast.visible = true
+		_toast_t = 4.0
+
+
+func _refresh_status() -> void:
+	if _status == null:
+		return
+	var on: int = 0
+	for s in _slot_states:
+		if int(s) > 0:
+			on += 1
+	_status.text = "当前：%s  ·  %s  ·  %d/10 部位着装  ·  34 morph 顶点捏脸" % [
+		_card_char_name, _card_outfit_name, on]
+
+
+# ---------------------------------------------------------------- 完整外观重建
+func _apply_look() -> void:
+	if _body_mat != null:
+		# 肤色：保留皮肤贴图细节，只做暖/冷与明暗偏移
+		var s: float = float(_look["skin"])
+		_body_mat.albedo_color = Color(0.72 + s * 0.5, 0.66 + s * 0.44, 0.60 + s * 0.40, 1.0)
+		_body_mat.roughness = clampf(0.92 - float(_look["gloss"]) * 0.5, 0.15, 1.0)
+		_body_mat.metallic = float(_look["gloss"]) * 0.22
+
+	# 头发 / 瞳色 / 脸妆
+	if _hair_mat != null:
+		var h: float = float(_look["hair"])
+		_hair_mat.albedo_color = Color.from_hsv(fposmod(0.06 + h * 0.10, 1.0), 0.42, 0.10 + h * 0.32)
+	if _iris_mat != null:
+		_iris_mat.albedo_color = Color.from_hsv(fposmod(0.03 + float(_look["iris"]) * 0.12, 1.0), 0.55, 0.16 + float(_look["iris"]) * 0.30)
+	if _blush_mat != null:
+		var bc: Color = Color8(214, 96 + int(float(_look["lip"]) * 60), 96, 255)
+		bc.a = 0.35 + float(_look["blush"]) * 0.5
+		_blush_mat.albedo_color = bc
+
+	# 10 个部位：颜色 / 可见性 / 轻重装尺寸
+	for i in range(_slot_defs.size()):
+		var d: Dictionary = _slot_defs[i]
+		var k: String = String(d["k"])
+		if not _parts.has(k):
+			continue
+		var part: MeshInstance3D = _parts[k] as MeshInstance3D
+		if part == null or not is_instance_valid(part):
+			continue
+		var st: int = int(_slot_states[i]) if i < _slot_states.size() else 0
+		part.visible = st > 0
+		var boost: float = 1.25 if st == 2 else 1.0
+		part.scale = (d["size"]) * boost
+		var m: StandardMaterial3D = _part_mats[k] as StandardMaterial3D
+		if m != null:
+			var col: Color = _look["top"]
+			var ck: String = String(d["col"])
+			if ck == "bottom": col = _look["bottom"]
+			elif ck == "shoes": col = _look["shoes"]
+			elif ck == "hair" and _hair_mat != null: col = _hair_mat.albedo_color
+			m.albedo_color = col
+			m.roughness = clampf(0.95 - float(_look["gloss"]) * 0.65, 0.12, 1.0)
+			m.metallic = float(_look["gloss"]) * 0.3
+		# 左脚/左手之外的镜像件跟随同一状态
+		var mk: String = k + "_r"
+		if _parts.has(mk):
+			var mp: MeshInstance3D = _parts[mk] as MeshInstance3D
+			if mp != null and is_instance_valid(mp):
+				mp.visible = part.visible
+				mp.scale = part.scale
+	_look["slots"] = _slot_states.duplicate()
+	_apply_morphs()
+
+
+func _apply_morphs() -> void:
+	if _morph_mesh == null:
+		return
+	for d in _face_defs:
+		var v: float = float(_face_values.get(String(d["k"]), 0.5))
+		var neg_i: int = int(_morph_index.get(String(d["neg"]), -1))
+		var pos_i: int = int(_morph_index.get(String(d["pos"]), -1))
+		if neg_i >= 0:
+			_morph_mesh.set_blend_shape_value(neg_i, clampf((0.5 - v) * 2.0, 0.0, 1.0))
+		if pos_i >= 0:
+			_morph_mesh.set_blend_shape_value(pos_i, clampf((v - 0.5) * 2.0, 0.0, 1.0))
+
+
+# ---------------------------------------------------------------- 构建 UI
+func _build_ui() -> void:
+	_ui = CanvasLayer.new()
+	add_child(_ui)
+	var base := Control.new()
+	base.set_anchors_preset(Control.PRESET_FULL_RECT)
+	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if _font != null:
+		var theme := Theme.new()
+		theme.default_font = _font
+		theme.default_font_size = 14
+		base.theme = theme
+	_ui.add_child(base)
+
+	_hud_meta = _label("写实真人 · 城市街区 · PNG 数据卡 · com.yuanbao.avatardressup · v0.5.0 · 固定签名", 12, Color8(180, 205, 220))
+	_hud_meta.position = Vector2(16, 8)
+	base.add_child(_hud_meta)
+
+	_hud_fps = _label("-- FPS", 15, Color8(143, 227, 192))
+	_hud_fps.position = Vector2(_vw - 120, 8)
+	base.add_child(_hud_fps)
+
+	_status = _label("", 13, Color8(232, 240, 246))
+	_status.position = Vector2(16, 32)
+	base.add_child(_status)
+
+	_toast = _label("", 15, Color8(255, 214, 140))
+	_toast.position = Vector2(_vw * 0.5 - 320, 58)
+	_toast.size = Vector2(640, 30)
+	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast.visible = false
+	base.add_child(_toast)
+
+	# 摇杆
+	var joy := Panel.new()
+	joy.position = _joy_origin
+	joy.size = Vector2(140, 140)
+	joy.add_theme_stylebox_override("panel", _stylebox(Color8(12, 24, 32, 130), 70))
+	joy.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	base.add_child(joy)
+	_knob = Panel.new()
+	_knob.size = Vector2(56, 56)
+	_knob.position = Vector2(42, 42)
+	_knob.add_theme_stylebox_override("panel", _stylebox(Color8(143, 227, 192, 220), 28))
+	_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	joy.add_child(_knob)
+
+	# 右下四个功能键
+	var btn_defs := [
+		{"t":"动作","cb":"_on_action"}, {"t":"捏脸","cb":"_on_face"},
+		{"t":"换装","cb":"_on_outfit"}, {"t":"角色","cb":"_on_swap"}
+	]
+	for i in range(btn_defs.size()):
+		var b := Button.new()
+		b.text = String(btn_defs[i]["t"])
+		b.position = Vector2(_vw - 356 + i * 88, _vh - 78)
+		b.size = Vector2(82, 58)
+		b.add_theme_font_size_override("font_size", 15)
+		b.pressed.connect(Callable(self, String(btn_defs[i]["cb"])))
+		base.add_child(b)
+
+	# 左侧滑出面板
+	_panel = PanelContainer.new()
+	_panel.position = Vector2(16, 76)
+	_panel.size = Vector2(310, _vh - 170)
+	_panel.add_theme_stylebox_override("panel", _stylebox(Color8(14, 24, 32, 228), 12))
+	_panel.visible = false
+	base.add_child(_panel)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_panel.add_child(scroll)
+	_panel_body = VBoxContainer.new()
+	_panel_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_panel_body)
+
+	_build_card_strip(base)
+	_refresh_status()
+
+
+func _build_card_strip(base: Control) -> void:
+	_card_strip = PanelContainer.new()
+	_card_strip.add_theme_stylebox_override("panel", _stylebox(Color8(10, 18, 26, 225), 12))
+	base.add_child(_card_strip)
+	var outer := VBoxContainer.new()
+	outer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_card_strip.add_child(outer)
+	outer.add_child(_label("人物卡 / 服装卡 · PNG 内嵌角色数据，点卡即重建（不是换张图）", 11, Color8(143, 227, 192)))
+	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", int(_card_gap))
+	outer.add_child(row)
+
+	for i in range(_cards.size()):
+		var c: Dictionary = _cards[i]
+		var holder := PanelContainer.new()
+		holder.custom_minimum_size = Vector2(_card_w, 140)
+		holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(holder)
+
+		var inner := VBoxContainer.new()
+		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.add_child(inner)
+
+		var tex := TextureRect.new()
+		tex.texture = load("res://assets/cards/" + String(c.get("image", ""))) as Texture2D
+		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tex.custom_minimum_size = Vector2(_card_w - 4, 104)
+		tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(tex)
+
+		var nm := _label(String(c.get("name", "?")), 10, Color8(232, 240, 246))
+		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(nm)
+		var kind := _label("人物卡" if String(c.get("kind", "")) == "character" else "服装卡", 9, Color8(127, 151, 168))
+		kind.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		kind.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(kind)
+		_card_buttons.append(holder)
+	_relayout_cards()
+
+
+func _relayout_cards() -> void:
+	if _card_strip == null:
+		return
+	var strip_w: float = maxf(420.0, _vw - 540.0)
+	_card_strip.position = Vector2(180, _vh - 184)
+	_card_strip.size = Vector2(strip_w, 176)
+	_card_rect = Rect2(_card_strip.position, _card_strip.size)
+	if _toast != null:
+		_toast.position = Vector2(_vw * 0.5 - 320, 58)
+	_refresh_cards()
+
+
+func _refresh_cards() -> void:
+	for i in range(_card_buttons.size()):
+		var h: PanelContainer = _card_buttons[i] as PanelContainer
+		if h == null or not is_instance_valid(h):
+			continue
+		var sb := StyleBoxFlat.new()
+		sb.set_corner_radius_all(8)
+		sb.set_border_width_all(2)
+		sb.bg_color = Color8(20, 44, 54, 235) if i == _active_card else Color8(0, 0, 0, 0)
+		sb.border_color = Color8(143, 227, 192, 255) if i == _active_card else Color8(64, 86, 102, 170)
+		h.add_theme_stylebox_override("panel", sb)
+		h.modulate = Color(1, 1, 1, 1) if i == _active_card else Color(0.84, 0.88, 0.92, 1)
+
+
+# ---------------------------------------------------------------- 面板：捏脸 / 妆容 / 部位 / 卡片
+func _clear_panel() -> void:
+	for c in _panel_body.get_children():
+		_panel_body.remove_child(c)
+		c.queue_free()
+	_sliders.clear()
+	_slot_labels.clear()
+
+
+func _open_panel(mode: String) -> void:
+	if _panel_mode == mode:
+		_panel.visible = false
+		_panel_mode = ""
+		return
+	_panel_mode = mode
+	_panel.visible = true
+	_clear_panel()
+	if mode == "face":
+		_portrait = _is_human
+		_panel_body.add_child(_label("捏脸 · 17 组 → 34 个真实 morph 顶点位移", 12, Color8(127, 151, 168)))
+		for g in ["脸型", "五官", "身体"]:
+			_panel_body.add_child(_label("── " + g + " ──", 12, Color8(143, 227, 192)))
+			for d in _face_defs:
+				if String(d["g"]) == g:
+					_add_slider_row(d, "face")
+		_panel_body.add_child(_label("滑条中点 = 中性；左右各驱动一个顶点位移目标", 11, Color8(240, 201, 135)))
+	elif mode == "makeup":
+		_portrait = _is_human
+		_panel_body.add_child(_label("肤色 / 发色 / 瞳色 / 妆容 / 材质", 12, Color8(127, 151, 168)))
+		for d in _look_defs:
+			_add_look_slider(d)
+	elif mode == "outfit":
+		_portrait = false
+		_panel_body.add_child(_label("10 个部位独立换装（无 / 轻装 / 重装）", 12, Color8(127, 151, 168)))
+		for i in range(_slot_defs.size()):
+			var d: Dictionary = _slot_defs[i]
+			var b := Button.new()
+			b.text = "%s：%s" % [String(d["n"]), _slot_styles[int(_slot_states[i])]]
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.pressed.connect(_on_slot.bind(i))
+			_panel_body.add_child(b)
+			_slot_labels[i] = b
+		_panel_body.add_child(_label("颜色来自当前卡片，也可在「妆容」调光泽", 11, Color8(240, 201, 135)))
+	elif mode == "cards":
+		_portrait = false
+		_panel_body.add_child(_label("卡片操作（对标 Chara Maker）", 12, Color8(127, 151, 168)))
+		var b1 := Button.new(); b1.text = "随机捏人"; b1.pressed.connect(_on_random); _panel_body.add_child(b1)
+		var b2 := Button.new(); b2.text = "重置为中性"; b2.pressed.connect(_on_reset); _panel_body.add_child(b2)
+		var b3 := Button.new(); b3.text = "保存当前角色为卡"; b3.pressed.connect(_on_save_card); _panel_body.add_child(b3)
+		_panel_body.add_child(_label("保存路径：user://cards/（真机可写）", 11, Color8(240, 201, 135)))
+
+
+func _add_slider_row(d: Dictionary, tag: String) -> void:
+	var h := HBoxContainer.new()
+	h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var lab := _label(String(d["n"]), 12, Color8(195, 214, 224))
+	lab.custom_minimum_size = Vector2(70, 0)
+	h.add_child(lab)
+	var s := HSlider.new()
+	s.min_value = 0.0
+	s.max_value = 1.0
+	s.step = 0.01
+	s.value = float(_face_values.get(String(d["k"]), 0.5))
+	s.custom_minimum_size = Vector2(150, 0)
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.value_changed.connect(_on_slider.bind(String(d["k"]), tag))
+	h.add_child(s)
+	var val := _label("%.2f" % s.value, 11, Color8(143, 227, 192))
+	val.custom_minimum_size = Vector2(38, 0)
+	h.add_child(val)
+	_panel_body.add_child(h)
+	_sliders[String(d["k"])] = val
+
+
+func _add_look_slider(d: Dictionary) -> void:
+	var k: String = String(d["k"])
+	var h := HBoxContainer.new()
+	h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var lab := _label(String(d["n"]), 12, Color8(195, 214, 224))
+	lab.custom_minimum_size = Vector2(70, 0)
+	h.add_child(lab)
+	var s := HSlider.new()
+	s.min_value = 0.0; s.max_value = 1.0; s.step = 0.01
+	s.value = float(_look[k])
+	s.custom_minimum_size = Vector2(150, 0)
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.value_changed.connect(_on_look_slider.bind(k))
+	h.add_child(s)
+	var val := _label("%.2f" % s.value, 11, Color8(143, 227, 192))
+	val.custom_minimum_size = Vector2(38, 0)
+	h.add_child(val)
+	_panel_body.add_child(h)
+	_sliders[k] = val
+
+
+func _on_slider(v: float, k: String, _tag: String) -> void:
+	_face_values[k] = v
+	if _sliders.has(k):
+		(_sliders[k] as Label).text = "%.2f" % v
+	_apply_morphs()
+
+
+func _on_look_slider(v: float, k: String) -> void:
+	_look[k] = v
+	if _sliders.has(k):
+		(_sliders[k] as Label).text = "%.2f" % v
+	_apply_look()
+
+
+func _on_slot(i: int) -> void:
+	_slot_states[i] = (int(_slot_states[i]) + 1) % 3
+	if _slot_labels.has(i):
+		(_slot_labels[i] as Button).text = "%s：%s" % [String(_slot_defs[i]["n"]), _slot_styles[int(_slot_states[i])]]
+	_apply_look()
+	_refresh_status()
+
+
+func _on_random() -> void:
+	for d in _face_defs:
+		_face_values[String(d["k"])] = randf()
+	_apply_morphs()
+	_show_toast("已随机生成一套脸型 / 体型（17 组 morph）")
+	if _panel_mode == "face":
+		_open_panel(""); _open_panel("face")
+
+
+func _on_reset() -> void:
+	for d in _face_defs:
+		_face_values[String(d["k"])] = 0.5
+	_apply_morphs()
+	_show_toast("已重置为中性脸型")
+	if _panel_mode == "face":
+		_open_panel(""); _open_panel("face")
+
+
+func _on_save_card() -> void:
+	var tc: Color = _look["top"]
+	var bc: Color = _look["bottom"]
+	var vals: Array = []
+	for d in _face_defs:
+		vals.append(float(_face_values.get(String(d["k"]), 0.5)))
+	var out := {
+		"id": "user_card", "kind": "character", "name": _card_char_name,
+		"version": 1, "morphs": _face_values.duplicate(), "morph_values": vals,
+		"skin": int(float(_look["skin"]) * 255), "look": {
+			"gloss": _look["gloss"], "blush": _look["blush"], "lip": _look["lip"],
+			"top": [tc.r * 255, tc.g * 255, tc.b * 255],
+			"bottom": [bc.r * 255, bc.g * 255, bc.b * 255]
+		}, "slots": _slot_states.duplicate()
+	}
+	DirAccess.make_dir_recursive_absolute("user://cards")
+	var f: FileAccess = FileAccess.open("user://cards/my_avatar.json", FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(out, "\t"))
+		f.close()
+		_show_toast("已保存到 user://cards/my_avatar.json（捏脸数据只留本机）")
+	else:
+		_show_toast("保存失败：本机存储不可写")
+
+
+func _on_face() -> void: _open_panel("face")
+func _on_outfit() -> void: _open_panel("outfit")
+func _on_action() -> void: _boost = not _boost
+
+
+func _on_swap() -> void:
+	# 面板里切页签：捏脸 → 妆容 → 部位 → 卡片
+	var order := ["face", "makeup", "outfit", "cards"]
+	var next: String = order[0]
+	if order.has(_panel_mode):
+		var i: int = order.find(_panel_mode)
+		next = order[(i + 1) % order.size()]
+	_open_panel(next)
+
+
+func _relayout() -> void:
+	var s: Vector2 = get_viewport().get_visible_rect().size
+	if s.x < 10 or s.y < 10:
+		return
+	_vw = s.x
+	_vh = s.y
+	_joy_origin = Vector2(24.0, _vh - 164.0)
+	if _hud_fps != null:
+		_hud_fps.position = Vector2(_vw - 120, 8)
+	if _panel != null:
+		_panel.size = Vector2(310, _vh - 170)
+	_relayout_cards()
+
+
+# ---------------------------------------------------------------- 输入：卡片命中修复
+func _card_index_at(p: Vector2) -> int:
+	if not _card_rect.has_point(p) or _cards.is_empty():
+		return -1
+	# 卡片栏内去掉标题行(约 22px)与左右内边距，按等宽格子命中
+	var x: float = p.x - _card_rect.position.x - _card_pad
+	var y: float = p.y - _card_rect.position.y
+	if y < 20.0:
+		return -1
+	var inner_w: float = _card_rect.size.x - _card_pad * 2.0
+	var n: int = _cards.size()
+	var step: float = (inner_w - _card_gap * float(n - 1)) / float(n) + _card_gap
+	var i: int = int(x / step)
+	if i < 0 or i >= _cards.size():
+		return -1
+	return i
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
-		var joy_rect := Rect2(_joy_origin, Vector2(140, 140))
 		if t.pressed:
-			if _card_rect.has_point(t.position):
-				# 卡片栏交给 Button 自己处理，不抢占为转视角
-				pass
-			elif joy_rect.has_point(t.position):
+			var ci: int = _card_index_at(t.position)
+			if ci >= 0:
+				_activate_card(ci)   # 直接命中，不依赖 Button 信号（安卓触摸必达）
+				return
+			var joy_rect := Rect2(_joy_origin, Vector2(140, 140))
+			if joy_rect.has_point(t.position):
 				_joy_index = t.index
 				_update_joy(t.position)
 			elif t.position.x > _vw * 0.42 and not _panel.visible:
@@ -1028,8 +1324,6 @@ func _process(delta: float) -> void:
 		_root.position.z = clampf(_root.position.z, -27.0, 27.0)
 		_root.rotation.y = lerp_angle(_root.rotation.y, atan2(dir.x, dir.z), 0.18)
 
-	# 真人模型：代码驱动 23 根骨骼做待机 / 走路 / 加速
-	# Soldier / CesiumMan：沿用 glTF 自带的 Idle / Walk / Run 动画
 	if _is_human and _skeleton != null:
 		_drive_rig(delta, moving)
 	elif _anim != null:
@@ -1042,7 +1336,6 @@ func _process(delta: float) -> void:
 			_anim.play(target, 0.22)
 			_last_anim = target
 
-	# 第三人称 / 捏脸正面特写
 	if _portrait:
 		var face_pt := _root.position + Vector3(0, 1.62, 0.02)
 		_camera.position = face_pt + Vector3(0, 0.02, 1.30)
@@ -1053,10 +1346,18 @@ func _process(delta: float) -> void:
 		_camera.position = target_pt + Vector3(sin(_yaw) * horiz, sin(_pitch) * _dist + 0.45, cos(_yaw) * horiz)
 		_camera.look_at(target_pt + Vector3(0, 0.25, 0))
 
+	if _fill != null:
+		_fill.position = _camera.position
+
 	if _fox_root != null:
 		_fox_t += delta * 0.55
 		_fox_root.position.x = -7.0 + sin(_fox_t) * 5.0
 		_fox_root.rotation.y = 1.57 if cos(_fox_t) >= 0.0 else -1.57
+
+	if _toast_t > 0.0:
+		_toast_t -= delta
+		if _toast_t <= 0.0 and _toast != null:
+			_toast.visible = false
 
 	if _hud_fps != null:
 		var suffix := " · RUN" if _boost else ""

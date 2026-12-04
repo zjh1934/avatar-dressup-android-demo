@@ -1,0 +1,781 @@
+{
+  "version": 1,
+  "slot_names": [
+    "发型",
+    "帽子",
+    "上衣",
+    "下装",
+    "鞋",
+    "手套",
+    "眼镜",
+    "饰品",
+    "披风",
+    "手持"
+  ],
+  "morph_keys": [
+    "face_width",
+    "face_fat",
+    "face_age",
+    "cheek",
+    "chin",
+    "chin_len",
+    "nose_h",
+    "nose_w",
+    "eye",
+    "mouth",
+    "shoulder",
+    "waist",
+    "leg",
+    "hip",
+    "bust",
+    "muscle",
+    "belly"
+  ],
+  "cards": [
+    {
+      "id": "char_male",
+      "kind": "character",
+      "name": "都市·男",
+      "image": "char_male.png",
+      "version": 1,
+      "morphs": {
+        "face_width": 0.549,
+        "face_fat": 0.317,
+        "face_age": 0.779,
+        "cheek": 0.754,
+        "chin": 0.48,
+        "chin_len": 0.598,
+        "nose_h": 0.329,
+        "nose_w": 0.333,
+        "eye": 0.373,
+        "mouth": 0.615,
+        "shoulder": 0.327,
+        "waist": 0.783,
+        "leg": 0.242,
+        "hip": 0.316,
+        "bust": 0.253,
+        "muscle": 0.662,
+        "belly": 0.42
+      },
+      "skin": [
+        232,
+        186,
+        156
+      ],
+      "hair": [
+        38,
+        29,
+        25
+      ],
+      "iris": [
+        58,
+        40,
+        30
+      ],
+      "top": [
+        47,
+        74,
+        99
+      ],
+      "bottom": [
+        38,
+        44,
+        52
+      ],
+      "shoes": [
+        28,
+        30,
+        34
+      ],
+      "gloss": 0.35,
+      "slots": [
+        1,
+        0,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "makeup": {
+        "blush": 0.12,
+        "lip": 0.08,
+        "shadow": 0.1
+      },
+      "morph_values": [
+        0.549,
+        0.317,
+        0.779,
+        0.754,
+        0.48,
+        0.598,
+        0.329,
+        0.333,
+        0.373,
+        0.615,
+        0.327,
+        0.783,
+        0.242,
+        0.316,
+        0.253,
+        0.662,
+        0.42
+      ]
+    },
+    {
+      "id": "char_alt",
+      "kind": "character",
+      "name": "备选角色",
+      "image": "char_female.png",
+      "version": 1,
+      "morphs": {
+        "face_width": 0.701,
+        "face_fat": 0.61,
+        "face_age": 0.431,
+        "cheek": 0.271,
+        "chin": 0.634,
+        "chin_len": 0.857,
+        "nose_h": 0.445,
+        "nose_w": 0.767,
+        "eye": 0.147,
+        "mouth": 0.521,
+        "shoulder": 0.273,
+        "waist": 0.496,
+        "leg": 0.585,
+        "hip": 0.77,
+        "bust": 0.517,
+        "muscle": 0.78,
+        "belly": 0.368
+      },
+      "skin": [
+        240,
+        204,
+        178
+      ],
+      "hair": [
+        28,
+        22,
+        20
+      ],
+      "iris": [
+        72,
+        48,
+        34
+      ],
+      "top": [
+        226,
+        214,
+        192
+      ],
+      "bottom": [
+        52,
+        48,
+        58
+      ],
+      "shoes": [
+        42,
+        36,
+        38
+      ],
+      "gloss": 0.22,
+      "slots": [
+        2,
+        0,
+        1,
+        1,
+        1,
+        1,
+        0,
+        1,
+        0,
+        0
+      ],
+      "makeup": {
+        "blush": 0.3,
+        "lip": 0.35,
+        "shadow": 0.22
+      },
+      "morph_values": [
+        0.701,
+        0.61,
+        0.431,
+        0.271,
+        0.634,
+        0.857,
+        0.445,
+        0.767,
+        0.147,
+        0.521,
+        0.273,
+        0.496,
+        0.585,
+        0.77,
+        0.517,
+        0.78,
+        0.368
+      ]
+    },
+    {
+      "id": "coord_trench",
+      "kind": "coordinate",
+      "name": "炭灰风衣",
+      "image": "outfit_trench.png",
+      "version": 1,
+      "morphs": {
+        "face_width": 0.5,
+        "face_fat": 0.5,
+        "face_age": 0.5,
+        "cheek": 0.5,
+        "chin": 0.5,
+        "chin_len": 0.5,
+        "nose_h": 0.5,
+        "nose_w": 0.5,
+        "eye": 0.5,
+        "mouth": 0.5,
+        "shoulder": 0.5,
+        "waist": 0.5,
+        "leg": 0.5,
+        "hip": 0.5,
+        "bust": 0.5,
+        "muscle": 0.5,
+        "belly": 0.5
+      },
+      "skin": [
+        232,
+        186,
+        156
+      ],
+      "hair": [
+        38,
+        29,
+        25
+      ],
+      "iris": [
+        58,
+        40,
+        30
+      ],
+      "top": [
+        62,
+        66,
+        72
+      ],
+      "bottom": [
+        44,
+        46,
+        50
+      ],
+      "shoes": [
+        30,
+        28,
+        28
+      ],
+      "gloss": 0.55,
+      "slots": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        0,
+        1,
+        1,
+        0
+      ],
+      "makeup": {
+        "blush": 0.1,
+        "lip": 0.06,
+        "shadow": 0.12
+      },
+      "morph_values": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "id": "coord_hoodie",
+      "kind": "coordinate",
+      "name": "周末卫衣",
+      "image": "outfit_hoodie.png",
+      "version": 1,
+      "morphs": {
+        "face_width": 0.5,
+        "face_fat": 0.5,
+        "face_age": 0.5,
+        "cheek": 0.5,
+        "chin": 0.5,
+        "chin_len": 0.5,
+        "nose_h": 0.5,
+        "nose_w": 0.5,
+        "eye": 0.5,
+        "mouth": 0.5,
+        "shoulder": 0.5,
+        "waist": 0.5,
+        "leg": 0.5,
+        "hip": 0.5,
+        "bust": 0.5,
+        "muscle": 0.5,
+        "belly": 0.5
+      },
+      "skin": [
+        234,
+        190,
+        160
+      ],
+      "hair": [
+        44,
+        30,
+        24
+      ],
+      "iris": [
+        62,
+        42,
+        30
+      ],
+      "top": [
+        184,
+        72,
+        52
+      ],
+      "bottom": [
+        42,
+        46,
+        54
+      ],
+      "shoes": [
+        226,
+        226,
+        220
+      ],
+      "gloss": 0.18,
+      "slots": [
+        2,
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "makeup": {
+        "blush": 0.18,
+        "lip": 0.1,
+        "shadow": 0.08
+      },
+      "morph_values": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "id": "coord_field",
+      "kind": "coordinate",
+      "name": "户外夹克",
+      "image": "outfit_field.png",
+      "version": 1,
+      "morphs": {
+        "face_width": 0.5,
+        "face_fat": 0.5,
+        "face_age": 0.5,
+        "cheek": 0.5,
+        "chin": 0.5,
+        "chin_len": 0.5,
+        "nose_h": 0.5,
+        "nose_w": 0.5,
+        "eye": 0.5,
+        "mouth": 0.5,
+        "shoulder": 0.5,
+        "waist": 0.5,
+        "leg": 0.5,
+        "hip": 0.5,
+        "bust": 0.5,
+        "muscle": 0.5,
+        "belly": 0.5
+      },
+      "skin": [
+        214,
+        170,
+        136
+      ],
+      "hair": [
+        52,
+        38,
+        26
+      ],
+      "iris": [
+        64,
+        52,
+        34
+      ],
+      "top": [
+        76,
+        107,
+        74
+      ],
+      "bottom": [
+        112,
+        98,
+        72
+      ],
+      "shoes": [
+        72,
+        58,
+        44
+      ],
+      "gloss": 0.32,
+      "slots": [
+        1,
+        1,
+        2,
+        1,
+        2,
+        1,
+        0,
+        1,
+        1,
+        1
+      ],
+      "makeup": {
+        "blush": 0.14,
+        "lip": 0.08,
+        "shadow": 0.1
+      },
+      "morph_values": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "id": "coord_leather",
+      "kind": "coordinate",
+      "name": "夜行黑",
+      "image": "outfit_leather.png",
+      "version": 1,
+      "morphs": {
+        "face_width": 0.5,
+        "face_fat": 0.5,
+        "face_age": 0.5,
+        "cheek": 0.5,
+        "chin": 0.5,
+        "chin_len": 0.5,
+        "nose_h": 0.5,
+        "nose_w": 0.5,
+        "eye": 0.5,
+        "mouth": 0.5,
+        "shoulder": 0.5,
+        "waist": 0.5,
+        "leg": 0.5,
+        "hip": 0.5,
+        "bust": 0.5,
+        "muscle": 0.5,
+        "belly": 0.5
+      },
+      "skin": [
+        224,
+        178,
+        150
+      ],
+      "hair": [
+        20,
+        18,
+        20
+      ],
+      "iris": [
+        38,
+        30,
+        34
+      ],
+      "top": [
+        24,
+        26,
+        30
+      ],
+      "bottom": [
+        20,
+        22,
+        26
+      ],
+      "shoes": [
+        18,
+        18,
+        20
+      ],
+      "gloss": 0.82,
+      "slots": [
+        2,
+        0,
+        2,
+        2,
+        2,
+        2,
+        1,
+        2,
+        2,
+        1
+      ],
+      "makeup": {
+        "blush": 0.08,
+        "lip": 0.42,
+        "shadow": 0.48
+      },
+      "morph_values": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "id": "coord_knit",
+      "kind": "coordinate",
+      "name": "奶油针织",
+      "image": "outfit_knit.png",
+      "version": 1,
+      "morphs": {
+        "face_width": 0.5,
+        "face_fat": 0.5,
+        "face_age": 0.5,
+        "cheek": 0.5,
+        "chin": 0.5,
+        "chin_len": 0.5,
+        "nose_h": 0.5,
+        "nose_w": 0.5,
+        "eye": 0.5,
+        "mouth": 0.5,
+        "shoulder": 0.5,
+        "waist": 0.5,
+        "leg": 0.5,
+        "hip": 0.5,
+        "bust": 0.5,
+        "muscle": 0.5,
+        "belly": 0.5
+      },
+      "skin": [
+        240,
+        202,
+        174
+      ],
+      "hair": [
+        96,
+        66,
+        42
+      ],
+      "iris": [
+        86,
+        58,
+        40
+      ],
+      "top": [
+        230,
+        214,
+        189
+      ],
+      "bottom": [
+        138,
+        111,
+        92
+      ],
+      "shoes": [
+        86,
+        68,
+        56
+      ],
+      "gloss": 0.12,
+      "slots": [
+        1,
+        0,
+        1,
+        1,
+        1,
+        1,
+        0,
+        1,
+        0,
+        0
+      ],
+      "makeup": {
+        "blush": 0.34,
+        "lip": 0.22,
+        "shadow": 0.1
+      },
+      "morph_values": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "id": "coord_coat",
+      "kind": "coordinate",
+      "name": "暖冬大衣",
+      "image": "outfit_coat.png",
+      "version": 1,
+      "morphs": {
+        "face_width": 0.5,
+        "face_fat": 0.5,
+        "face_age": 0.5,
+        "cheek": 0.5,
+        "chin": 0.5,
+        "chin_len": 0.5,
+        "nose_h": 0.5,
+        "nose_w": 0.5,
+        "eye": 0.5,
+        "mouth": 0.5,
+        "shoulder": 0.5,
+        "waist": 0.5,
+        "leg": 0.5,
+        "hip": 0.5,
+        "bust": 0.5,
+        "muscle": 0.5,
+        "belly": 0.5
+      },
+      "skin": [
+        230,
+        184,
+        156
+      ],
+      "hair": [
+        34,
+        26,
+        24
+      ],
+      "iris": [
+        52,
+        38,
+        30
+      ],
+      "top": [
+        140,
+        58,
+        48
+      ],
+      "bottom": [
+        42,
+        33,
+        28
+      ],
+      "shoes": [
+        36,
+        30,
+        28
+      ],
+      "gloss": 0.46,
+      "slots": [
+        2,
+        1,
+        2,
+        1,
+        2,
+        2,
+        0,
+        2,
+        2,
+        0
+      ],
+      "makeup": {
+        "blush": 0.26,
+        "lip": 0.38,
+        "shadow": 0.18
+      },
+      "morph_values": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ]
+    }
+  ],
+  "morph_values_note": "与 morph_keys 顺序一致，供 Unity JsonUtility 读取（Dictionary 无法直接反序列化）"
+}

@@ -9,12 +9,15 @@
 1. `export_presets.cfg` 里的 `package/unique_name` — 改了用户就得卸载重装。
 2. `android/debug.keystore` — 换了签名同样要卸载。CI 会强校验。
 3. `screen/orientation=0` 与 `project.godot` 的横屏设置 — 这一版就是横屏。
+4. `assets/cards/*.png` 里 `tEXt:avatarcard` 的数据结构与 `cards.json` 的 `morph_keys` 顺序 — 改了旧卡就读不出来；新增字段请同步 `tools/build_cards.py`、`AvatarCardCodec.cs` 和两份 README。
 
 要改版本，只改 `package/version/name` 和 `RELEASE_NOTES.md`，**不要改 tag `v0.1.0` 和 APK 文件名**（直链要永久不变）。
 
 ## 能直接提的
 
 - 骨骼动画切换、摇杆手感、装备穿模、横屏 UI 在某分辨率下错位
+- **卡片点击命中偏移**、读卡后颜色/部位没变、人物卡与服装卡语义混淆
+- 捏脸滑条、妆容细项、10 个部位槽位的交互问题
 - 中端机掉帧 / 发热的具体机型与复现步骤
 - CI 构建失败、Godot 版本兼容问题
 - 文档错别字、直链失效、安装说明不清楚
