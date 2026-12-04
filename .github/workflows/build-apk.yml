@@ -111,33 +111,6 @@ jobs:
             exit 1
           fi
 
-      - name: 回传导入与校验日志到本 commit
-        if: always()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          python3 - <<'PY'
-          import json, os, urllib.request
-          parts = []
-          for p in ('import.log', 'runtime.log', 'verify.log'):
-              if os.path.exists(p):
-                  parts.append('===== ' + p + ' =====\n' + open(p, encoding='utf-8', errors='replace').read()[-14000:])
-          if not parts:
-              print('no logs'); raise SystemExit(0)
-          body = '\n\n'.join(parts)[-55000:]
-          url = "https://api.github.com/repos/%s/commits/%s/comments" % (
-              os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_SHA'])
-          req = urllib.request.Request(url, method='POST',
-              data=json.dumps({"body": "```text\n" + body + "\n```"}).encode(),
-              headers={"Authorization": "Bearer " + os.environ['GH_TOKEN'],
-                       "Accept": "application/vnd.github+json",
-                       "Content-Type": "application/json"})
-          try:
-              print('comment HTTP', urllib.request.urlopen(req, timeout=30).status)
-          except Exception as e:
-              print('comment failed', e)
-          PY
-
       - name: 运行时冒烟测试（主场景实际跑 90 帧）
         run: |
           set +e
@@ -261,6 +234,33 @@ jobs:
           name: app-debug-apk
           path: avatar-dressup-demo.apk
           retention-days: 30
+
+      - name: 回传导入与校验日志到本 commit
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          parts = []
+          for p in ('import.log', 'runtime.log', 'verify.log'):
+              if os.path.exists(p):
+                  parts.append('===== ' + p + ' =====\n' + open(p, encoding='utf-8', errors='replace').read()[-14000:])
+          if not parts:
+              print('no logs'); raise SystemExit(0)
+          body = '\n\n'.join(parts)[-55000:]
+          url = "https://api.github.com/repos/%s/commits/%s/comments" % (
+              os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_SHA'])
+          req = urllib.request.Request(url, method='POST',
+              data=json.dumps({"body": "```text\n" + body + "\n```"}).encode(),
+              headers={"Authorization": "Bearer " + os.environ['GH_TOKEN'],
+                       "Accept": "application/vnd.github+json",
+                       "Content-Type": "application/json"})
+          try:
+              print('comment HTTP', urllib.request.urlopen(req, timeout=30).status)
+          except Exception as e:
+              print('comment failed', e)
+          PY
 
       - name: 清理旧的演示 Release（直链保持不变）
         if: github.event_name == 'workflow_dispatch'
