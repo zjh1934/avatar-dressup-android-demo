@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>写实捏人换装原型</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <header id="topbar">
+    <div class="brand">
+      <strong>写实捏人换装原型</strong>
+      <span class="sub">M1 · 可玩原型</span>
+    </div>
+    <div class="hud">
+      <span id="fps">-- FPS</span>
+      <span id="tier">中端档</span>
+    </div>
+  </header>
+
+  <div id="viewport">
+    <canvas id="stage"></canvas>
+    <div id="hint">左摇杆走动 · 右侧拖动转视角 · 捏完脸换套衣服试试</div>
+
+    <div id="joy"><div id="knob"></div></div>
+    <button id="shot" type="button">拍照</button>
+
+    <div id="shotOverlay">
+      <p class="shot-title">已生成照片</p>
+      <img id="shotImg" alt="角色照片">
+      <p class="shot-tip">长按图片可保存到相册</p>
+      <button id="closeShot" type="button">关闭</button>
+    </div>
+  </div>
+
+  <nav id="tabs">
+    <button type="button" data-tab="face" class="active">捏脸</button>
+    <button type="button" data-tab="outfit">换装</button>
+    <button type="button" data-tab="none">收起</button>
+  </nav>
+
+  <section id="panel">
+    <div id="facePanel" class="panel-body"></div>
+    <div id="outfitPanel" class="panel-body hidden"></div>
+  </section>
+
+</div>
+
+<script src="three.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

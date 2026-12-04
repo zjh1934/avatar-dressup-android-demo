@@ -1,0 +1,76 @@
+name: 构建 APK 并发布 Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  build:
+    name: assembleDebug → Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: 安装 SDK 组件
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+
+      - name: 本地资源自检
+        run: |
+          test -s app/src/main/assets/www/three.min.js
+          test -s app/src/main/assets/www/index.html
+          test -s app/src/main/assets/www/app.js
+          node --check app/src/main/assets/www/app.js
+
+      - name: 构建 debug APK
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: 整理产物
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk avatar-dressup-demo.apk
+          ls -lh avatar-dressup-demo.apk
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: avatar-dressup-demo.apk
+          retention-days: 30
+
+      - name: 清理旧的演示 Release
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release delete v0.1.0 --yes --cleanup-tag || true
+
+      - name: 发布 Release 与 APK 直链
+        if: github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.0
+          name: v0.1.0 · 可玩原型 APK
+          body_path: RELEASE_NOTES.md
+          files: avatar-dressup-demo.apk
+          draft: false
+          prerelease: false

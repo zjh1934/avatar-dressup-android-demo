@@ -1,0 +1,4 @@
+// 零依赖 Android 应用：仅用系统 WebView 承载本地 3D 原型
+plugins {
+    id 'com.android.application' version '8.6.1' apply false
+}

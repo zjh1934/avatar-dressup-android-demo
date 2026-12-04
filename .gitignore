@@ -1,0 +1,24 @@
+# 本地凭据 / 私有文件（严禁入库）
+.gh_token
+*.env
+.env.*
+*.keystore
+*.jks
+local.properties
+
+# Gradle / Android 构建产物
+.gradle/
+build/
+app/build/
+*.apk
+*.aab
+*.ap_
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE / 系统
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
