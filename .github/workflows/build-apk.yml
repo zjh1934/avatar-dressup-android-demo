@@ -111,17 +111,20 @@ jobs:
             exit 1
           fi
 
-      - name: 失败时回传导入日志到本 commit
-        if: failure()
+      - name: 回传导入与校验日志到本 commit
+        if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python3 - <<'PY'
           import json, os, urllib.request
-          p = 'import.log'
-          if not os.path.exists(p):
-              print('no import.log'); raise SystemExit(0)
-          body = open(p, encoding='utf-8', errors='replace').read()[-40000:]
+          parts = []
+          for p in ('import.log', 'runtime.log', 'verify.log'):
+              if os.path.exists(p):
+                  parts.append('===== ' + p + ' =====\n' + open(p, encoding='utf-8', errors='replace').read()[-14000:])
+          if not parts:
+              print('no logs'); raise SystemExit(0)
+          body = '\n\n'.join(parts)[-55000:]
           url = "https://api.github.com/repos/%s/commits/%s/comments" % (
               os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_SHA'])
           req = urllib.request.Request(url, method='POST',
@@ -227,11 +230,13 @@ jobs:
           [ -n "$CERT_HEX" ] && [ "$CERT_HEX" = "$KS_HEX" ] || { echo "::error::签名漂移，会导致必须卸载重装"; FAIL=1; }
           grep -q '^screen/orientation=0' export_presets.cfg || { echo "::error::导出预设不是横屏"; FAIL=1; }
           grep -q '^window/handheld/orientation=0' project.godot || { echo "::error::项目设置不是横屏"; FAIL=1; }
-          python3 - <<'PY' || FAIL=1
+          python3 - <<'PY' 2>&1 | tee verify.log || FAIL=1
           import zipfile, sys
           z = zipfile.ZipFile('avatar-dressup-demo.apk')
           n = z.namelist()
-          ok = ('AndroidManifest.xml' in n) and ('classes.dex' in n) and any(k.startswith('assets/') for k in n)
+          human = [k for k in n if 'HumanRealistic' in k]
+          print('  APK 内写实真人导入产物:', human[:6], '共', len(human), '条')
+          ok = ('AndroidManifest.xml' in n) and ('classes.dex' in n) and any(k.startswith('assets/') for k in n) and len(human) > 0
           print('  APK 结构校验:', 'OK' if ok else 'FAIL')
           sys.exit(0 if ok else 1)
           PY
