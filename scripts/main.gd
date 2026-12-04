@@ -207,7 +207,8 @@ func _build_world() -> void:
 	trunk_geo.top_radius = 0.16
 	trunk_geo.bottom_radius = 0.23
 	trunk_geo.height = 2.1
-	var leaf_geo := ConeMesh.new()
+	# Godot 4 没有 ConeMesh，用 top_radius=0 的 CylinderMesh 做锥体
+	var leaf_geo := CylinderMesh.new()
 	leaf_geo.top_radius = 0.0
 	leaf_geo.bottom_radius = 1.05
 	leaf_geo.height = 2.5
@@ -280,23 +281,22 @@ func _build_character(path: String) -> void:
 	var meshes := _collect_of_type(_model, "MeshInstance3D")
 	for mi in meshes:
 		var m := mi as MeshInstance3D
-		if m.mesh != null and m.mesh.get_blend_shape_count() > 0:
+		# MeshInstance3D.get_blend_shape_count() 是 Godot 4 的稳定 API，
+		# 不依赖 Mesh 基类的 get_blend_shape_name 静态类型推断
+		if m.get_blend_shape_count() > 0:
 			_morph_mesh = m
-			_morph_count = m.mesh.get_blend_shape_count()
+			_morph_count = m.get_blend_shape_count()
 			break
 	if _morph_mesh != null:
-		# 先按 GLB 固定顺序绑定（主路径），再用引擎读到的名字补一遍（兜底）
-		for i in range(mini(_morph_count, MORPH_ORDER.size())):
-			_morph_index[MORPH_ORDER[i]] = i
-		for i in range(_morph_count):
-			var nm := _morph_mesh.mesh.get_blend_shape_name(i)
-			if nm != "" and not _morph_index.has(nm):
-				_morph_index[nm] = i
-		print("[HUMAN] blend shapes=%d first=%s mapped=%d" % [
-			_morph_count, _morph_mesh.mesh.get_blend_shape_name(0), _morph_index.size()
-		])
+		# 按 HumanRealistic.glb 里 morph targets 的固定顺序绑定索引
+		for i in range(MORPH_ORDER.size()):
+			if i < _morph_count:
+				_morph_index[MORPH_ORDER[i]] = i
+		print("[HUMAN] blend shapes=%d mapped=%d" % [_morph_count, _morph_index.size()])
 
-	var first_mesh := (meshes[0] as MeshInstance3D) if meshes.size() > 0 else null
+	var first_mesh: MeshInstance3D = null
+	if meshes.size() > 0:
+		first_mesh = meshes[0] as MeshInstance3D
 	if first_mesh != null:
 		var src := first_mesh.get_active_material(0)
 		if src is StandardMaterial3D:
@@ -402,13 +402,14 @@ func _build_head_props() -> void:
 	iris.albedo_color = Color8(58, 40, 30)
 	iris.roughness = 0.3
 	for sx in [-1.0, 1.0]:
+		var ox := float(sx) * 0.033
 		var eye := MeshInstance3D.new()
 		var es := SphereMesh.new()
 		es.radius = 0.5
 		es.height = 1.0
 		eye.mesh = es
 		eye.scale = Vector3(0.028, 0.020, 0.020)
-		eye.position = Vector3(sx * 0.033, 0.034, 0.113)
+		eye.position = Vector3(ox, 0.034, 0.113)
 		eye.material_override = white
 		ba.add_child(eye)
 		var pupil := MeshInstance3D.new()
@@ -417,7 +418,7 @@ func _build_head_props() -> void:
 		ps.height = 1.0
 		pupil.mesh = ps
 		pupil.scale = Vector3(0.012, 0.012, 0.010)
-		pupil.position = Vector3(sx * 0.033, 0.034, 0.128)
+		pupil.position = Vector3(ox, 0.034, 0.128)
 		pupil.material_override = iris
 		ba.add_child(pupil)
 
@@ -614,12 +615,12 @@ func _add_slider_row(d: Dictionary) -> void:
 	s.min_value = 0.0
 	s.max_value = 1.0
 	s.step = 0.01
-	s.value = _face_values[d["k"]]
+	s.value = float(_face_values[d["k"]])
 	s.custom_minimum_size = Vector2(150, 0)
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s.value_changed.connect(_on_slider.bind(d["k"]))
 	h.add_child(s)
-	var val := _label("%.2f" % _face_values[d["k"]], 11, Color8(143, 227, 192))
+	var val := _label("%.2f" % float(_face_values[d["k"]]), 11, Color8(143, 227, 192))
 	val.custom_minimum_size = Vector2(38, 0)
 	h.add_child(val)
 	_panel_body.add_child(h)
