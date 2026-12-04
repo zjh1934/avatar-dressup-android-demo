@@ -96,8 +96,8 @@ func _ready() -> void:
 	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
 	get_viewport().size_changed.connect(_relayout)
 
-	_vw = get_viewport_rect().size.x
-	_vh = get_viewport_rect().size.y
+	_vw = get_viewport().get_visible_rect().size.x
+	_vh = get_viewport().get_visible_rect().size.y
 
 	# 打包中文字体子集，避免 Godot 内置字体把中文显示成方块
 	_font = load("res://assets/fonts/ui_zh.ttf") as Font
@@ -162,7 +162,7 @@ func _build_world() -> void:
 	trunk_geo.top_radius = 0.16
 	trunk_geo.bottom_radius = 0.23
 	trunk_geo.height = 2.1
-	var leaf_geo := ConeMesh.new()
+	var leaf_geo := CylinderMesh.new()
 	leaf_geo.top_radius = 0.0
 	leaf_geo.bottom_radius = 1.05
 	leaf_geo.height = 2.5
@@ -428,7 +428,7 @@ func _build_ui() -> void:
 
 
 func _relayout() -> void:
-	var s := get_viewport_rect().size
+	var s := get_viewport().get_visible_rect().size
 	if s.x < 10 or s.y < 10:
 		return
 	_vw = s.x
@@ -458,12 +458,12 @@ func _add_slider_row(d: Dictionary) -> void:
 	s.min_value = d["min"]
 	s.max_value = d["max"]
 	s.step = 0.01
-	s.value = _face[d["k"]]
+	s.value = float(_face[d["k"]])
 	s.custom_minimum_size = Vector2(150, 0)
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s.value_changed.connect(_on_slider.bind(d["k"]))
 	h.add_child(s)
-	var val := _label("%.2f" % _face[d["k"]], 11, Color8(143, 227, 192))
+	var val := _label("%.2f" % float(_face[d["k"]]), 11, Color8(143, 227, 192))
 	val.custom_minimum_size = Vector2(38, 0)
 	h.add_child(val)
 	_panel_body.add_child(h)
@@ -550,12 +550,12 @@ func _on_swap() -> void:
 func _apply_face() -> void:
 	if _root == null:
 		return
-	_root.scale = Vector3(_face["weight"], _face["height"], _face["weight"])
+	_root.scale = Vector3(float(_face["weight"]), float(_face["height"]), float(_face["weight"]))
 
 	if _body_mat != null:
-		var light := 0.86 - _face["skin"] * 0.30
+		var light: float = 0.86 - float(_face["skin"]) * 0.30
 		_body_mat.albedo_color = Color.from_hsv(0.07, 0.32, light)
-		_body_mat.metallic = _face["metallic"] * 0.35
+		_body_mat.metallic = float(_face["metallic"]) * 0.35
 
 	var keys := ["hat", "pad", "cape", "prop"]
 	for k in _parts.keys():
@@ -564,13 +564,13 @@ func _apply_face() -> void:
 			continue
 		var base_scale := Vector3.ONE
 		if k == "hat":
-			base_scale = Vector3(0.52, 0.30, 0.52) * _face["hat"]
+			base_scale = Vector3(0.52, 0.30, 0.52) * float(_face["hat"])
 		elif k == "cape":
-			base_scale = Vector3(0.86, 1.15 * _face["cape"], 0.10)
+			base_scale = Vector3(0.86, 1.15 * float(_face["cape"]), 0.10)
 		elif k == "prop":
-			base_scale = Vector3(0.07, 0.90 * _face["prop"], 0.07)
+			base_scale = Vector3(0.07, 0.90 * float(_face["prop"]), 0.07)
 		elif k == "pad":
-			base_scale = Vector3(0.42 * _face["shoulder"], 0.22, 0.42)
+			base_scale = Vector3(0.42 * float(_face["shoulder"]), 0.22, 0.42)
 		var j := keys.find(k)
 		var boost := 1.0
 		if j >= 0 and j < _slot_states.size() and _slot_states[j] == 2:
@@ -578,19 +578,19 @@ func _apply_face() -> void:
 		part.scale = base_scale * boost
 		var m: StandardMaterial3D = _part_mats[k]
 		if m != null:
-			m.albedo_color = Color.from_hsv(fposmod(_face["gear"] * 0.85, 1.0), 0.32, 0.35 + _face["tone"] * 0.45)
-			m.metallic = _face["metallic"]
+			m.albedo_color = Color.from_hsv(fposmod(float(_face["gear"]) * 0.85, 1.0), 0.32, 0.35 + float(_face["tone"]) * 0.45)
+			m.metallic = float(_face["metallic"])
 
 	# 骨骼级捏脸：示例模型的动画若不写 scale，这些缩放会保留；
 	# 若动画写 scale，每帧重新应用也能维持视觉效果。
 	if _skeleton != null:
-		_bone_scale("Head", Vector3.ONE * _face["head"])
-		_bone_scale("Spine2", Vector3(_face["chest"], 1.0, _face["chest"]))
-		_bone_scale("Hips", Vector3(_face["waist"], 1.0, _face["waist"]))
-		_bone_scale("LeftArm", Vector3(_face["shoulder"], _face["arm"], _face["shoulder"]))
-		_bone_scale("RightArm", Vector3(_face["shoulder"], _face["arm"], _face["shoulder"]))
-		_bone_scale("LeftUpLeg", Vector3(1.0, _face["leg"], 1.0))
-		_bone_scale("RightUpLeg", Vector3(1.0, _face["leg"], 1.0))
+		_bone_scale("Head", Vector3.ONE * float(_face["head"]))
+		_bone_scale("Spine2", Vector3(float(_face["chest"]), 1.0, float(_face["chest"])))
+		_bone_scale("Hips", Vector3(float(_face["waist"]), 1.0, float(_face["waist"])))
+		_bone_scale("LeftArm", Vector3(float(_face["shoulder"]), float(_face["arm"]), float(_face["shoulder"])))
+		_bone_scale("RightArm", Vector3(float(_face["shoulder"]), float(_face["arm"]), float(_face["shoulder"])))
+		_bone_scale("LeftUpLeg", Vector3(1.0, float(_face["leg"]), 1.0))
+		_bone_scale("RightUpLeg", Vector3(1.0, float(_face["leg"]), 1.0))
 
 
 func _bone_scale(fragment: String, sc: Vector3) -> void:
@@ -696,7 +696,7 @@ func _process(delta: float) -> void:
 	_apply_face()
 
 	# 第三人称相机
-	var target_pt := _root.position + Vector3(0, 1.15 * _face["height"], 0)
+	var target_pt := _root.position + Vector3(0, 1.15 * float(_face["height"]), 0)
 	var horiz := _dist * cos(_pitch)
 	_camera.position = target_pt + Vector3(sin(_yaw) * horiz, sin(_pitch) * _dist + 0.45, cos(_yaw) * horiz)
 	_camera.look_at(target_pt + Vector3(0, 0.25, 0))
