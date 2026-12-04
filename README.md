@@ -85,8 +85,9 @@ godot --headless --path . --export-debug "Android" avatar-dressup-demo.apk
 
 ## 发版与直链
 
-- push 到 `main`：自动跑构建 + 上传 artifact，并校验包名与签名。
+- push 到 `main`：自动跑「Godot headless 实际运行主场景 90 帧 → 导出 APK → 包名/签名/横屏强校验 → 上传 artifact」，任一脚本运行时报错直接标红。
 - 在 Actions 手动 `Run workflow`：重建同名 `v0.1.0` Release 并覆盖 APK，**直链永久不变**。
+- 冒烟测试会在日志里打印 `[SMOKE] _ready ok: model=... bones=49 anims=4`，即人物模型加载成功、骨骼与动画段数可查；这不是静态占位。
 - 想真正更新版本时：改 `export_presets.cfg` 里的 `package/version/name` 与 `RELEASE_NOTES.md`，不要改 `package/unique_name`，也不要换 `android/debug.keystore`。
 
 ## 验收口径（给外包 / 给自己）

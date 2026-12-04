@@ -116,11 +116,20 @@ jobs:
             echo "::error::冒烟测试没有真正启动引擎"
             exit 1
           fi
+          if ! grep -q '\[SMOKE\] _ready ok' runtime.log; then
+            echo "::error::主场景 _ready 没跑完（模型/UI/动画初始化失败）"
+            exit 1
+          fi
+          if ! grep -q '\[SMOKE\] _process frame 1 ok' runtime.log; then
+            echo "::error::主场景 _process 没有跑起来"
+            exit 1
+          fi
           if [ "$RC" != "0" ]; then
             echo "::error::Godot 退出码异常 RC=$RC"
             exit 1
           fi
-          echo "冒烟测试通过：主场景跑满 90 帧，无脚本运行时错误"
+          grep -E '\[SMOKE\]' runtime.log
+          echo "冒烟测试通过：主场景跑满 90 帧，_ready 与 _process 均执行，无脚本运行时错误"
 
       - name: 导出横屏 debug APK
         run: |

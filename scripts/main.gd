@@ -38,6 +38,7 @@ var _joy_radius := 58.0
 var _knob: Panel
 var _boost := false
 var _last_anim := ""
+var _smoke_printed := false
 
 var _font: Font
 var _current_model_path := MODEL_SOLDIER
@@ -111,6 +112,14 @@ func _ready() -> void:
 	_build_ui()
 	_apply_face()
 	_apply_outfit(0)
+
+	# CI headless 冒烟测试靠这两行确认 _ready/_process 真的跑过，
+	# 顺便把模型骨骼数与动画数打进日志（证明是带动画的真 3D 模型）。
+	print("[SMOKE] _ready ok: model=%s bones=%d anims=%d" % [
+		_current_model_path,
+		_skeleton.get_bone_count() if _skeleton != null else 0,
+		_anim.get_animation_list().size() if _anim != null else 0
+	])
 
 
 # ---------------------------------------------------------------- 世界
@@ -670,6 +679,9 @@ func _update_joy(p: Vector2) -> void:
 func _process(delta: float) -> void:
 	if _root == null:
 		return
+	if not _smoke_printed:
+		_smoke_printed = true
+		print("[SMOKE] _process frame 1 ok: fps=%d" % int(Engine.get_frames_per_second()))
 	var moving := _move.length() > 0.12
 
 	if moving:

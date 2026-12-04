@@ -17,6 +17,7 @@
 - 修正 Godot 4 API：`get_viewport().get_visible_rect()`、`CylinderMesh`、显式 `float()` 转换、`Control.PRESET_FULL_RECT`。
 - `export_presets.cfg` 注释改用 `;`；非 Gradle 导出移除 min/target SDK 覆盖。
 - CI 强校验实测通过：包名 `com.yuanbao.avatardressup`、APK 证书 SHA-256 与仓库 keystore 完全一致、模型/字体/脚本全部打进 `assets/`。
+- 新增**运行时冒烟测试**：CI 用 Godot headless 实际运行主场景 90 帧，检查 `_ready` / `_process` 冒烟标记与脚本运行时错误，报错即构建失败；日志同时打印人物模型的骨骼数与动画数，证明「真 3D 模型 + 会动」不是静态占位。
 
 ### 已知限制
 - 示例模型无 BlendShape，捏脸为骨骼/材质/装备级；未做真机性能实测。
