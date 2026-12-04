@@ -1,5 +1,16 @@
 # 变更记录
 
+## [0.4.0] - 2026-12-04 · 写实街区 + PNG 卡片衣橱 + 正式引擎工程
+
+### 新增
+- **城市街区**：删除圆锥树庭院，改为柏油主路 / 车道线 / 斑马线 / 人行道 / 12 栋玻璃幕墙与砖墙临街建筑 / 发光商铺 / 16 根路灯 / 5 辆路边车辆 / 黄昏天空与暖雾 / 写实城市天际线背景板。贴图在 `assets/world/`。
+- **PNG 人物卡 / 服装卡系统**：`assets/cards/` 8 张写实卡面（2 人物 + 6 服装），底部横向卡片栏，点卡即联动 3D 换装 / 换角色；选中高亮、横滑滚动、触摸不抢占转视角。
+- **正式引擎工程骨架 `unity/`**：Unity 6 / 团结引擎 2.0 + URP，含 `AvatarCardData`、`CardWardrobeUIController`、`AvatarCustomizer`（BlendShape 捏脸 + 共享骨架模块化换装 + 本机存档）、`ThirdPersonAvatarController`、`BuildAndroid`（固定包名签名横屏出包）、`SETUP.md` 三步接入说明；卡面与中文字体已拷入 `Assets/`。
+- CI 新增卡面/贴图齐全校验、冒烟日志断言 `[CARDS] loaded=8`、APK 内卡面与街区资源入包校验。
+
+### 边界
+- 街区为贴图 + 体块，非 Quixel 扫描级；卡面为 AI 概念立绘，与 3D 示例模型尚未一一对应；`unity/` C# 未在 Unity 内编译验证；Release 直链仍是 Godot 验证壳（Actions 无 Unity license）。
+
 ## [0.3.0] - 2026-12-04 · 写实真人 + 真·顶点级捏脸（Release tag 仍为 v0.1.0，直链不变）
 
 ### 新增：真正的 3D 真人

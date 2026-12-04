@@ -104,6 +104,24 @@ var _outfits := [
 var _slot_names := ["头饰", "肩甲", "披风", "手持"]
 var _slot_styles := ["无", "轻装", "重装"]
 
+# ---- PNG 人物卡 / 服装卡系统 ----
+# 卡面是独立 PNG/JPG 美术资产，UI 里点卡 → 3D 角色实时换装 / 换人。
+# 同一套卡面也放在 unity/Assets/StreamingAssets/Cards 供正式引擎工程复用。
+const CARD_DIR := "res://assets/cards/"
+var _card_defs := [
+	{"t": "char", "n": "都市·男", "img": "char_male.jpg",     "v": "human"},
+	{"t": "char", "n": "备选角色", "img": "char_female.jpg",   "v": "cesium"},
+	{"t": "outfit", "n": "炭灰风衣", "img": "outfit_trench.jpg",  "v": 0},
+	{"t": "outfit", "n": "周末卫衣", "img": "outfit_hoodie.jpg",  "v": 1},
+	{"t": "outfit", "n": "户外夹克", "img": "outfit_field.jpg",   "v": 2},
+	{"t": "outfit", "n": "夜行黑",   "img": "outfit_leather.jpg", "v": 3},
+	{"t": "outfit", "n": "奶油针织", "img": "outfit_knit.jpg",    "v": 4},
+	{"t": "outfit", "n": "暖冬大衣", "img": "outfit_coat.jpg",    "v": 5}
+]
+var _card_buttons: Array = []
+var _card_strip: PanelContainer
+var _card_rect := Rect2()
+
 # HumanRealistic.glb 里 morph targets 的固定顺序（与 tools/build_human_glb.py
 # 的 MORPH_DEFS 一一对应）。按索引绑定，避免依赖 Godot 对 extras.targetNames
 # 的命名策略；不同 Godot 版本可能把 morph 命名为 "Morph 0" 之类。
@@ -158,90 +176,160 @@ func _ready() -> void:
 		print("[SMOKE] blend_shape_value called OK")
 
 
-# ---------------------------------------------------------------- 世界
+# ---------------------------------------------------------------- 世界：写实城市街区
+func _tex_mat(path: String, uv: Vector3, tint: Color = Color(1, 1, 1, 1)) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load(path) as Texture2D
+	m.albedo_color = tint
+	m.uv1_scale = uv
+	m.roughness = 0.85
+	return m
+
+
+func _box(parent: Node, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	if mat != null:
+		mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
 func _build_world() -> void:
+	# 黄昏城市天空 + 暖雾
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
-	sky.sky_material = ProceduralSkyMaterial.new()
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color8(52, 62, 96)
+	sky_mat.sky_horizon_color = Color8(224, 138, 92)
+	sky_mat.ground_bottom_color = Color8(28, 30, 38)
+	sky_mat.ground_horizon_color = Color8(96, 74, 74)
+	sky.sky_material = sky_mat
 	env.sky = sky
-	env.ambient_light_color = Color8(150, 175, 195)
-	env.ambient_light_energy = 0.65
+	env.ambient_light_color = Color8(160, 170, 190)
+	env.ambient_light_energy = 0.55
+	env.fog_enabled = true
+	env.fog_light_color = Color8(196, 132, 96)
+	env.fog_density = 0.008
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-42, 38, 0)
-	sun.light_energy = 1.25
+	sun.rotation_degrees = Vector3(-22, 34, 0)
+	sun.light_color = Color8(255, 198, 148)
+	sun.light_energy = 1.35
 	sun.shadow_enabled = true
 	add_child(sun)
 
-	var ground_mat := StandardMaterial3D.new()
-	ground_mat.albedo_color = Color8(141, 154, 118)
-	ground_mat.roughness = 1.0
+	var asphalt := _tex_mat("res://assets/world/asphalt.jpg", Vector3(14, 14, 1))
+	var sidewalk := _tex_mat("res://assets/world/sidewalk.jpg", Vector3(8, 2, 1))
+	var glass := _tex_mat("res://assets/world/glass_facade.jpg", Vector3(2, 4, 1))
+	glass.metallic = 0.25
+	glass.roughness = 0.35
+	var brick := _tex_mat("res://assets/world/brick_wall.jpg", Vector3(2, 3, 1))
+
+	# 柏油路面
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(60, 60)
+	plane.size = Vector2(90, 90)
 	ground.mesh = plane
-	ground.material_override = ground_mat
+	ground.material_override = asphalt
 	add_child(ground)
 
-	var path_mat := StandardMaterial3D.new()
-	path_mat.albedo_color = Color8(200, 189, 163)
-	var path_mesh := MeshInstance3D.new()
-	var pp := PlaneMesh.new()
-	pp.size = Vector2(4, 48)
-	path_mesh.mesh = pp
-	path_mesh.position = Vector3(0, 0.012, 0)
-	path_mesh.material_override = path_mat
-	add_child(path_mesh)
+	# 两侧人行道
+	for sx in [-1.0, 1.0]:
+		var walk := _box(self, Vector3(5.0, 0.18, 90), Vector3(float(sx) * 10.5, 0.09, 0), sidewalk)
+		_box(self, Vector3(0.25, 0.30, 90), Vector3(float(sx) * 8.0, 0.15, 0), null).material_override = brick
 
-	var trunk_mat := StandardMaterial3D.new()
-	trunk_mat.albedo_color = Color8(107, 81, 56)
-	var leaf_mat := StandardMaterial3D.new()
-	leaf_mat.albedo_color = Color8(79, 122, 72)
-	var leaf_mat2 := StandardMaterial3D.new()
-	leaf_mat2.albedo_color = Color8(95, 139, 78)
-	var trunk_geo := CylinderMesh.new()
-	trunk_geo.top_radius = 0.16
-	trunk_geo.bottom_radius = 0.23
-	trunk_geo.height = 2.1
-	# Godot 4 没有 ConeMesh，用 top_radius=0 的 CylinderMesh 做锥体
-	var leaf_geo := CylinderMesh.new()
-	leaf_geo.top_radius = 0.0
-	leaf_geo.bottom_radius = 1.05
-	leaf_geo.height = 2.5
+	# 车道虚线与斑马线
+	var line_mat := StandardMaterial3D.new()
+	line_mat.albedo_color = Color8(224, 206, 138)
+	line_mat.roughness = 1.0
+	for z in range(-36, 37, 6):
+		_box(self, Vector3(0.18, 0.02, 2.4), Vector3(0, 0.02, float(z)), line_mat)
+	var zebra := StandardMaterial3D.new()
+	zebra.albedo_color = Color8(226, 226, 220)
+	for i in range(7):
+		_box(self, Vector3(1.1, 0.02, 0.45), Vector3(-4.2 + float(i) * 1.4, 0.02, 12.0), zebra)
 
+	# 临街建筑：玻璃幕墙 / 砖墙交替，带真实窗格贴图
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261204
-	for i in range(20):
-		var tx := rng.randf_range(-26.0, 26.0)
-		var tz := rng.randf_range(-26.0, 26.0)
-		if absf(tx) < 3.5:
-			tx += 5.0 if tx >= 0.0 else -5.0
-		var t := MeshInstance3D.new()
-		t.mesh = trunk_geo
-		t.material_override = trunk_mat
-		t.position = Vector3(tx, 1.05, tz)
-		add_child(t)
-		var c := MeshInstance3D.new()
-		c.mesh = leaf_geo
-		c.material_override = leaf_mat2 if i % 3 == 0 else leaf_mat
-		c.position = Vector3(tx, 3.0, tz)
-		c.scale = Vector3.ONE * rng.randf_range(0.8, 1.3)
-		add_child(c)
+	for side in [-1.0, 1.0]:
+		for i in range(6):
+			var z := -26.0 + float(i) * 10.0
+			var h := rng.randf_range(8.0, 19.0)
+			var w := rng.randf_range(5.5, 8.0)
+			var d := rng.randf_range(5.0, 8.0)
+			var x := float(side) * (15.0 + d * 0.5)
+			var mat: Material = glass if (i + int(side)) % 2 == 0 else brick
+			var b := _box(self, Vector3(d, h, w), Vector3(x, h * 0.5, z), mat)
+			# 屋顶压檐
+			_box(self, Vector3(d + 0.4, 0.35, w + 0.4), Vector3(x, h + 0.17, z), null).material_override = brick
+			# 底层商铺灯箱
+			var shop := StandardMaterial3D.new()
+			shop.albedo_color = Color8(220, 150 - i * 8, 80)
+			shop.emission_enabled = true
+			shop.emission = Color8(220, 150 - i * 8, 80)
+			shop.emission_energy_multiplier = 0.6
+			_box(self, Vector3(0.12, 1.1, w * 0.7), Vector3(x - float(side) * (d * 0.5 + 0.07), 1.8, z), shop)
 
-	var wall_mat := StandardMaterial3D.new()
-	wall_mat.albedo_color = Color8(185, 176, 160)
-	for spec in [[Vector3(0, 1.3, -29), Vector3(58, 2.6, 0.5)], [Vector3(-29, 1.3, 0), Vector3(0.5, 2.6, 58)], [Vector3(29, 1.3, 0), Vector3(0.5, 2.6, 58)]]:
-		var w := MeshInstance3D.new()
-		var g := BoxMesh.new()
-		g.size = spec[1]
-		w.mesh = g
-		w.material_override = wall_mat
-		w.position = spec[0]
-		add_child(w)
+	# 路灯（发光灯泡）
+	for i in range(8):
+		var z := -28.0 + float(i) * 8.0
+		for sx in [-1.0, 1.0]:
+			var px := float(sx) * 8.8
+			var pole := StandardMaterial3D.new()
+			pole.albedo_color = Color8(48, 52, 58)
+			pole.metallic = 0.6
+			_box(self, Vector3(0.12, 4.2, 0.12), Vector3(px, 2.1, z), pole)
+			var lamp := StandardMaterial3D.new()
+			lamp.albedo_color = Color8(255, 214, 160)
+			lamp.emission_enabled = true
+			lamp.emission = Color8(255, 200, 140)
+			lamp.emission_energy_multiplier = 2.2
+			var bulb := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 0.22
+			sm.height = 0.44
+			bulb.mesh = sm
+			bulb.material_override = lamp
+			bulb.position = Vector3(px, 4.3, z)
+			add_child(bulb)
+
+	# 路边停放车辆（车身 + 车顶 + 车灯）
+	for i in range(5):
+		var z := -22.0 + float(i) * 11.0
+		var sx := -1.0 if i % 2 == 0 else 1.0
+		var car_mat := StandardMaterial3D.new()
+		car_mat.albedo_color = Color8(30 + i * 18, 38 + i * 12, 48 + i * 8)
+		car_mat.metallic = 0.55
+		car_mat.roughness = 0.35
+		_box(self, Vector3(1.9, 0.75, 4.2), Vector3(float(sx) * 6.6, 0.42, z), car_mat)
+		_box(self, Vector3(1.6, 0.6, 2.2), Vector3(float(sx) * 6.6, 1.08, z - 0.2), car_mat)
+		var lamp := StandardMaterial3D.new()
+		lamp.emission_enabled = true
+		lamp.emission = Color8(255, 120, 80)
+		lamp.emission_energy_multiplier = 1.5
+		_box(self, Vector3(0.25, 0.16, 0.08), Vector3(float(sx) * 6.6, 0.5, z - 2.12), lamp)
+
+	# 远景天际线：写实城市街景大平面（无光照，避免发灰）
+	var backdrop := MeshInstance3D.new()
+	var bp := PlaneMesh.new()
+	bp.size = Vector2(110, 42)
+	backdrop.mesh = bp
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_texture = load("res://assets/world/city_backdrop.jpg") as Texture2D
+	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	backdrop.material_override = bmat
+	backdrop.position = Vector3(0, 18, -48)
+	add_child(backdrop)
 
 	_camera = Camera3D.new()
 	_camera.fov = 58
@@ -506,7 +594,7 @@ func _build_ui() -> void:
 		base.theme = theme
 	_ui.add_child(base)
 
-	_hud_meta = _label("写实真人 · com.yuanbao.avatardressup · v0.3.0 · 固定签名", 13, Color8(180, 205, 220))
+	_hud_meta = _label("写实真人 · 城市街区 · PNG 卡片 · com.yuanbao.avatardressup · v0.4.0 · 固定签名", 13, Color8(180, 205, 220))
 	_hud_meta.position = Vector2(16, 10)
 	base.add_child(_hud_meta)
 
@@ -561,6 +649,115 @@ func _build_ui() -> void:
 	_panel_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_panel_body)
 
+	_build_card_strip(base)
+
+
+func _build_card_strip(base: Control) -> void:
+	# 横屏底部：人物卡 + 服装卡，横向滚动，点卡即换装 / 换角色
+	_card_strip = PanelContainer.new()
+	_card_strip.add_theme_stylebox_override("panel", _stylebox(Color8(10, 18, 26, 220), 12))
+	base.add_child(_card_strip)
+
+	var outer := VBoxContainer.new()
+	outer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_card_strip.add_child(outer)
+	outer.add_child(_label("人物卡 / 服装卡 · 点卡即换（卡面为独立 PNG 资产）", 11, Color8(143, 227, 192)))
+
+	var scroll_cards := HScrollContainer.new()
+	scroll_cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll_cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_child(scroll_cards)
+	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll_cards.add_child(row)
+
+	for i in range(_card_defs.size()):
+		var d: Dictionary = _card_defs[i]
+		var b := Button.new()
+		b.flat = true
+		b.custom_minimum_size = Vector2(100, 138)
+		b.size = Vector2(100, 138)
+		b.mouse_filter = Control.MOUSE_FILTER_STOP
+
+		var tex := TextureRect.new()
+		tex.texture = load(CARD_DIR + d["img"]) as Texture2D
+		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tex.position = Vector2(2, 0)
+		tex.size = Vector2(96, 112)
+		tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(tex)
+
+		var name_l := _label(d["n"], 11, Color8(232, 240, 246))
+		name_l.position = Vector2(0, 114)
+		name_l.size = Vector2(100, 20)
+		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(name_l)
+
+		if d["t"] == "outfit":
+			b.pressed.connect(_on_card_outfit.bind(int(d["v"]), i))
+		else:
+			b.pressed.connect(_on_card_char.bind(String(d["v"]), i))
+		row.add_child(b)
+		_card_buttons.append(b)
+
+		# 人物卡与服装卡之间加一个分隔
+		if i == 1:
+			var sep := VSeparator.new()
+			sep.custom_minimum_size = Vector2(12, 120)
+			row.add_child(sep)
+
+	_relayout_cards()
+	print("[CARDS] loaded=%d" % _card_buttons.size())
+
+
+func _relayout_cards() -> void:
+	if _card_strip == null:
+		return
+	# 左侧留摇杆，右侧留动作按钮，卡片栏居中
+	_card_strip.position = Vector2(180, _vh - 180)
+	_card_strip.size = Vector2(maxf(320.0, _vw - 540.0), 170)
+	_card_rect = Rect2(_card_strip.position, _card_strip.size)
+	_refresh_cards()
+
+
+func _refresh_cards() -> void:
+	for i in range(_card_buttons.size()):
+		var b: Button = _card_buttons[i]
+		if b == null or not is_instance_valid(b):
+			continue
+		var d: Dictionary = _card_defs[i]
+		var selected := false
+		if d["t"] == "outfit":
+			selected = int(d["v"]) == _outfit_idx
+		else:
+			selected = (String(d["v"]) == "human" and _current_model_path == MODEL_HUMAN) or \
+				(String(d["v"]) == "cesium" and _current_model_path == MODEL_CESIUM)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color8(20, 34, 44, 210) if selected else Color8(0, 0, 0, 0)
+		sb.set_corner_radius_all(8)
+		sb.set_border_width_all(2)
+		sb.border_color = Color8(143, 227, 192, 255) if selected else Color8(70, 92, 108, 160)
+		b.add_theme_stylebox_override("normal", sb)
+		var hover := sb.duplicate() as StyleBoxFlat
+		b.add_theme_stylebox_override("hover", hover)
+		b.add_theme_stylebox_override("pressed", sb)
+		b.modulate = Color(1, 1, 1, 1) if selected else Color(0.80, 0.86, 0.90, 1)
+
+
+func _on_card_outfit(i: int, _card_i: int) -> void:
+	_on_preset(i)
+	_refresh_cards()
+
+
+func _on_card_char(which: String, _card_i: int) -> void:
+	var path := MODEL_HUMAN if which == "human" else MODEL_CESIUM
+	_build_character(path)
+	_apply_morphs()
+	_apply_outfit(_outfit_idx)
+	_refresh_cards()
+
 
 func _relayout() -> void:
 	var s := get_viewport().get_visible_rect().size
@@ -573,6 +770,7 @@ func _relayout() -> void:
 		_hud_fps.position = Vector2(_vw - 120, 10)
 	if _panel != null:
 		_panel.size = Vector2(310, _vh - 170)
+	_relayout_cards()
 
 
 func _clear_panel() -> void:
@@ -671,6 +869,7 @@ func _on_preset(i: int) -> void:
 	_apply_outfit(i)
 	if _panel_mode == "outfit":
 		_render_outfit_panel()
+	_refresh_cards()
 
 
 func _on_slot(i: int) -> void:
@@ -694,6 +893,7 @@ func _on_swap() -> void:
 	_build_character(next)
 	_apply_morphs()
 	_apply_outfit(_outfit_idx)
+	_refresh_cards()
 
 
 # ---------------------------------------------------------------- morph 捏脸 / 换装
@@ -773,7 +973,10 @@ func _input(event: InputEvent) -> void:
 		var t := event as InputEventScreenTouch
 		var joy_rect := Rect2(_joy_origin, Vector2(140, 140))
 		if t.pressed:
-			if joy_rect.has_point(t.position):
+			if _card_rect.has_point(t.position):
+				# 卡片栏交给 Button 自己处理，不抢占为转视角
+				pass
+			elif joy_rect.has_point(t.position):
 				_joy_index = t.index
 				_update_joy(t.position)
 			elif t.position.x > _vw * 0.42 and not _panel.visible:

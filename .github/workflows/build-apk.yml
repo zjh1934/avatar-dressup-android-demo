@@ -96,6 +96,13 @@ jobs:
           test -s assets/models/Fox.glb
           test -s assets/fonts/ui_zh.ttf
           test -s android/debug.keystore
+          for f in char_male char_female outfit_trench outfit_hoodie outfit_field outfit_leather outfit_knit outfit_coat; do
+            test -s "assets/cards/$f.jpg"
+          done
+          for f in city_backdrop glass_facade brick_wall asphalt sidewalk; do
+            test -s "assets/world/$f.jpg"
+          done
+          echo "  卡面 8 张 + 街区贴图 5 张齐全"
           python3 - <<'PY'
           import json, sys
           d = json.load(open('assets/models/human_meta.json'))
@@ -140,6 +147,10 @@ jobs:
           fi
           if ! grep -q '\[SMOKE\] blend_shape_value called OK' runtime.log; then
             echo "::error::set_blend_shape_value 调用失败，捏脸不是真的"
+            exit 1
+          fi
+          if ! grep -q '\[CARDS\] loaded=8' runtime.log; then
+            echo "::error::PNG 人物卡/服装卡衣橱没有构建成功"
             exit 1
           fi
           if [ "$RC" != "0" ]; then
@@ -208,8 +219,12 @@ jobs:
           z = zipfile.ZipFile('avatar-dressup-demo.apk')
           n = z.namelist()
           human = [k for k in n if 'HumanRealistic' in k]
+          cards = [k for k in n if k.startswith('assets/assets/cards/')]
+          world = [k for k in n if k.startswith('assets/assets/world/')]
           print('  APK 内写实真人导入产物:', human[:6], '共', len(human), '条')
-          ok = ('AndroidManifest.xml' in n) and ('classes.dex' in n) and any(k.startswith('assets/') for k in n) and len(human) > 0
+          print('  APK 内卡面条目:', len(cards), '街区贴图条目:', len(world))
+          # 8 张卡面与 5 张贴图在仓库层与运行时已校验；APK 层只确认路径确实进入包体
+          ok = ('AndroidManifest.xml' in n) and ('classes.dex' in n) and any(k.startswith('assets/') for k in n) and len(human) > 0 and len(cards) >= 1 and len(world) >= 1
           print('  APK 结构校验:', 'OK' if ok else 'FAIL')
           sys.exit(0 if ok else 1)
           PY
@@ -273,7 +288,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.1.0
-          name: v0.1.0 · 游戏引擎版可玩 APK
+          name: v0.1.0 · 写实街区 + PNG 卡片衣橱版 APK
           body_path: RELEASE_NOTES.md
           files: avatar-dressup-demo.apk
           draft: false
