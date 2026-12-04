@@ -117,10 +117,21 @@ jobs:
           retention-days: 7
 
       - name: 导出横屏 debug APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -e
+          set +e
           "$GODOT_BIN" --headless --path . --export-debug "Android" avatar-dressup-demo.apk 2>&1 | tee export.log
-          test -s avatar-dressup-demo.apk
+          RC=${PIPESTATUS[0]}
+          echo "----- Godot 导出日志 -----"
+          tail -n 120 export.log
+          tail -n 120 export.log > export_tail.log || true
+          gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+            -F body=@export_tail.log > /dev/null || true
+          if [ "$RC" != "0" ] || [ ! -s avatar-dressup-demo.apk ]; then
+            echo "::error::Godot 导出失败，日志已回传到本 commit 的评论"
+            exit 1
+          fi
           ls -lh avatar-dressup-demo.apk
 
       - name: 强校验：包名 / 签名 / 横屏 / 模型都不得漂移
