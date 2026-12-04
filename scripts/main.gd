@@ -359,7 +359,7 @@ func _build_ui() -> void:
 	_ui = CanvasLayer.new()
 	add_child(_ui)
 	var base := Control.new()
-	base.set_anchors_preset(Control.PRESET_WIDE)
+	base.set_anchors_preset(Control.PRESET_FULL_RECT)
 	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if _font != null:
 		var theme := Theme.new()
