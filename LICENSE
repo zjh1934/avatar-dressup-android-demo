@@ -22,5 +22,16 @@ SOFTWARE.
 
 ---
 
-本仓库随包分发 `app/src/main/assets/www/three.min.js`（three.js r128，MIT License，
-Copyright © 2010-2021 three.js authors）。其许可声明同样适用。
+## 随包资产（不适用上面的 MIT，各自按原许可）
+
+- `assets/fonts/ui_zh.ttf`：从 Droid Sans Fallback 提取的 UI 用字子集，
+  Apache License 2.0。
+- `assets/models/Soldier.glb`：来自 three.js examples（原 Mixamo「Vanguard」），
+  仅作原型演示；正式商用发行前请替换为自有或已授权角色，勿单独转售模型文件。
+- `assets/models/CesiumMan.glb`、`assets/models/Fox.glb`：来自
+  Khronos glTF-Sample-Models，CC BY 4.0，需署名 Khronos Group / Cesium。
+- `icon.png`：本仓库自绘。
+- `android/debug.keystore`：仅用于演示覆盖安装的 debug 签名，
+  **不是**正式发布密钥；正式上架请换成私有签名并妥善保管。
+
+详细来源见 `assets/models/README.md`。

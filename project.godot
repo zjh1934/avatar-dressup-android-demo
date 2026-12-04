@@ -1,0 +1,41 @@
+; Godot 4 工程配置
+; 横屏 16:9 / OpenGL ES 兼容渲染 / 固定包名在 export_presets.cfg
+
+config_version=5
+
+[application]
+
+config/name="Avatar DressUp"
+config/description="安卓写实捏人换装原型：真 3D 模型 + 骨骼动画 + 横屏漫游"
+config/version="0.2.0"
+run/main_scene="res://scenes/Main.tscn"
+config/features=PackedStringArray("4.3", "GL Compatibility")
+config/icon="res://icon.png"
+boot_splash/show_image=false
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/size/resizable=false
+window/size/borderless=false
+; 0 = SCREEN_LANDSCAPE（横屏）
+window/handheld/orientation=0
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/vsync/vsync_mode=1
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=true
+
+[physics]
+
+common/physics_ticks_per_second=60
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+anti_aliasing/quality/msaa_3d=1

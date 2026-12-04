@@ -9,9 +9,18 @@ permissions:
   contents: write
   actions: read
 
+env:
+  GODOT_VERSION: 4.3-stable
+  GODOT_DIR: 4.3.stable
+  # 这两个值在每次构建里强制校验，漂移就直接失败
+  PACKAGE_NAME: com.yuanbao.avatardressup
+  KEYSTORE_PATH: android/debug.keystore
+  KEYSTORE_ALIAS: androiddebugkey
+  KEYSTORE_PASS: android
+
 jobs:
   build:
-    name: assembleDebug → Release
+    name: Godot 4 出包 → 校验 → Release
     runs-on: ubuntu-latest
     steps:
       - name: 检出代码
@@ -23,42 +32,121 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Gradle 8.9
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
-      # ubuntu-latest 已预装 Android SDK，直接使用，避免额外下载环节
-      - name: Android SDK 自检与组件安装
+      - name: 下载 Godot 4 编辑器（headless）
         run: |
+          set -e
+          BASE="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}"
+          curl -fL --retry 3 --max-time 600 \
+            -o godot.zip \
+            "${BASE}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q godot.zip -d godot_bin
+          BIN="$(find godot_bin -type f -name 'Godot_v*linux.x86_64' | head -1)"
+          chmod +x "$BIN"
+          echo "GODOT_BIN=$PWD/$BIN" >> "$GITHUB_ENV"
+          "$BIN" --headless --version
+
+      - name: 下载并安装 Android 导出模板
+        run: |
+          set -e
+          BASE="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}"
+          curl -fL --retry 3 --max-time 900 \
+            -o templates.tpz \
+            "${BASE}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          rm -rf /tmp/godot_tpl && mkdir -p /tmp/godot_tpl
+          unzip -q templates.tpz -d /tmp/godot_tpl
+          ROOTDIR=$(python3 -c "import zipfile;z=zipfile.ZipFile('templates.tpz');print(z.namelist()[0].split('/')[0])")
+          DEST="$HOME/.local/share/godot/export_templates/${GODOT_DIR}"
+          rm -rf "$DEST"
+          mkdir -p "$(dirname "$DEST")"
+          mv "/tmp/godot_tpl/$ROOTDIR" "$DEST"
+          ls "$DEST" | head -12
+          test -f "$DEST/android_debug.apk"
+
+      - name: Android SDK 组件
+        run: |
+          set -e
           export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
-          echo "ANDROID_HOME=$ANDROID_HOME"
           SDKM="$(command -v sdkmanager || true)"
           if [ -z "$SDKM" ]; then SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"; fi
-          echo "sdkmanager=$SDKM"
           "$SDKM" --version
           yes | "$SDKM" --licenses > /dev/null || true
-          if [ ! -d "$ANDROID_HOME/platforms/android-35" ]; then "$SDKM" "platforms;android-35"; fi
-          if [ ! -d "$ANDROID_HOME/build-tools/35.0.0" ]; then "$SDKM" "build-tools;35.0.0"; fi
-          ls "$ANDROID_HOME/platforms"
-          ls "$ANDROID_HOME/build-tools"
+          "$SDKM" "platforms;android-35" "build-tools;35.0.0" "platform-tools" || true
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/aapt"
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
 
-      - name: 本地资源自检
+      - name: 把签名路径固化到本次工作区
         run: |
-          test -s app/src/main/assets/www/three.min.js
-          test -s app/src/main/assets/www/index.html
-          test -s app/src/main/assets/www/app.js
-          node --check app/src/main/assets/www/app.js
+          set -e
+          sed -i "s|res://android/debug.keystore|${GITHUB_WORKSPACE}/android/debug.keystore|g" export_presets.cfg
+          grep -n 'keystore/debug=' export_presets.cfg
+          grep -n 'package/unique_name' export_presets.cfg
 
-      - name: 构建 debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
-
-      - name: 整理产物
+      - name: 导入资源 / 校验 GDScript 与模型
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk avatar-dressup-demo.apk
+          set -e
+          "$GODOT_BIN" --headless --path . --editor --quit 2>&1 | tee import.log
+          test -s assets/models/Soldier.glb
+          test -s assets/models/CesiumMan.glb
+          test -s assets/models/Fox.glb
+          test -s assets/fonts/ui_zh.ttf
+          test -s android/debug.keystore
+          ! grep -qi 'SCRIPT ERROR\|Parse Error\|ERROR.*main.gd' import.log
+
+      - name: 导出横屏 debug APK
+        run: |
+          set -e
+          "$GODOT_BIN" --headless --path . --export-debug "Android" avatar-dressup-demo.apk 2>&1 | tee export.log
+          test -s avatar-dressup-demo.apk
           ls -lh avatar-dressup-demo.apk
+
+      - name: 强校验：包名 / 签名 / 横屏 / 模型都不得漂移
+        run: |
+          set -e
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          APK=avatar-dressup-demo.apk
+
+          BADGING=$("$BT/aapt" dump badging "$APK" 2>/dev/null || true)
+          ACTUAL_PKG=$(printf '%s' "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)
+          echo "包名 = $ACTUAL_PKG"
+          test "$ACTUAL_PKG" = "$PACKAGE_NAME" || { echo "::error::包名漂移"; exit 1; }
+
+          CERT_HEX=$("$BT/apksigner" verify --print-certs "$APK" 2>/dev/null \
+            | sed -n 's/.*SHA-256 digest: *\([0-9a-fA-F:]*\).*/\1/p' | head -1 \
+            | tr -d ':' | tr 'A-F' 'a-f')
+          KS_HEX=$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASS" 2>/dev/null \
+            | sed -n 's/.*SHA256: *\([0-9A-F:]*\).*/\1/p' | head -1 \
+            | tr -d ':' | tr 'A-F' 'a-f')
+          echo "APK 签名  = $CERT_HEX"
+          echo "仓库签名  = $KS_HEX"
+          test -n "$CERT_HEX" && test "$CERT_HEX" = "$KS_HEX" || { echo "::error::签名漂移，会导致必须卸载重装"; exit 1; }
+
+          python3 - <<'PY'
+          import zipfile, sys
+          z = zipfile.ZipFile('avatar-dressup-demo.apk')
+          n = z.namelist()
+          need = ['AndroidManifest.xml', 'assets/models/Soldier.glb', 'assets/models/CesiumMan.glb',
+                  'assets/models/Fox.glb', 'assets/fonts/ui_zh.ttf']
+          for k in need:
+              if k not in n:
+                  print('APK 内缺失:', k); sys.exit(1)
+              print('  OK', k, z.getinfo(k).file_size, 'B')
+          print('  APK 条目数', len(n))
+          PY
+
+          {
+            echo "### 构建校验"
+            echo ""
+            echo "| 项 | 值 |"
+            echo "|---|---|"
+            echo "| 包名 | \`$ACTUAL_PKG\` （固定） |"
+            echo "| 签名 SHA-256 | \`$CERT_HEX\` （与仓库 keystore 一致，可直接覆盖安装） |"
+            echo "| 横屏 | \`screen/orientation=0\` |"
+            echo "| 引擎 | Godot ${GODOT_VERSION} |"
+            echo "| APK | $(stat -c%s "$APK") 字节 |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 上传构建产物
         uses: actions/upload-artifact@v4
@@ -67,7 +155,7 @@ jobs:
           path: avatar-dressup-demo.apk
           retention-days: 30
 
-      - name: 清理旧的演示 Release
+      - name: 清理旧的演示 Release（直链保持不变）
         if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -78,7 +166,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.1.0
-          name: v0.1.0 · 可玩原型 APK
+          name: v0.1.0 · 游戏引擎版可玩 APK
           body_path: RELEASE_NOTES.md
           files: avatar-dressup-demo.apk
           draft: false

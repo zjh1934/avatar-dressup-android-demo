@@ -1,32 +1,40 @@
 # 贡献指南
 
-欢迎提 Issue / PR。这个仓库的定位是**可验收的最小原型**，所以有一条硬规矩：
+这个仓库的定位是**可验收的最小原型**，一条硬规矩：
 
 > 任何让原型变大的改动，先开 Issue 讨论，别直接塞进 PR。
 
+## 三条不能动的红线
+
+1. `export_presets.cfg` 里的 `package/unique_name` — 改了用户就得卸载重装。
+2. `android/debug.keystore` — 换了签名同样要卸载。CI 会强校验。
+3. `screen/orientation=0` 与 `project.godot` 的横屏设置 — 这一版就是横屏。
+
+要改版本，只改 `package/version/name` 和 `RELEASE_NOTES.md`，**不要改 tag `v0.1.0` 和 APK 文件名**（直链要永久不变）。
+
 ## 能直接提的
 
-- 捏脸滑条映射不合理、换装穿模、摇杆手感、触控冲突
+- 骨骼动画切换、摇杆手感、装备穿模、横屏 UI 在某分辨率下错位
 - 中端机掉帧 / 发热的具体机型与复现步骤
-- CI 构建失败、Gradle / AGP 版本兼容问题
+- CI 构建失败、Godot 版本兼容问题
 - 文档错别字、直链失效、安装说明不清楚
 
 ## 请先讨论的
 
-开放世界流式加载、NPC、联机、内购、账号体系、写实扫描资产接入、换引擎。这些属于 M2 及以后，会改变验收口径。
+开放世界流式加载、NPC、联机、内购、账号体系、写实扫描角色接入、换引擎到 Unity/UE。这些属于 M2 及以后。
 
 ## 提交前自检
 
 ```bash
-node --check app/src/main/assets/www/app.js
-python3 -m http.server 8080 --directory app/src/main/assets/www
-# 浏览器打开 http://localhost:8080 点一遍
+# Godot 4.3 打开项目，Run 一次，确认横屏、模型会动、摇杆能走
+godot --headless --path . --editor --quit
+godot --headless --path . --export-debug "Android" /tmp/test.apk
 ```
 
-- 不要提交 `*.apk` / `*.aab` / `local.properties` / 任何密钥与凭据文件
-- 不要往 `assets/www` 里引远程 CDN：原型必须离线可运行，新依赖请 vendor 进仓库并补许可说明
-- 改了 `app.js` 的交互，请同步更新 README 的「这一版能玩到什么」与 RELEASE_NOTES
+- 不要提交 `*.apk` / `*.aab` / `.godot/` / 任何私密发布密钥；`android/debug.keystore` 是**演示签名**，可以入库
+- 新模型必须带骨骼动画，且写明来源与许可，放进 `assets/models/README.md`
+- 改了 `scripts/main.gd` 的交互，请同步更新 README「这一版能玩到什么」与 RELEASE_NOTES
 
 ## 发版
 
-push 到 `main` 只构建并上传 artifact；刷新 Release 请在 Actions 手动 `Run workflow`，它会重建 `v0.1.0` 并覆盖 APK，直链不变。
+push 到 `main` 只构建 + 上传 artifact 并校验包名/签名；刷新 Release 请在 Actions 手动 `Run workflow`，它会重建 `v0.1.0` 并覆盖 APK，直链不变。

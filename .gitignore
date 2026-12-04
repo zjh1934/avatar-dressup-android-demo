@@ -2,20 +2,28 @@
 .gh_token
 *.env
 .env.*
-*.keystore
 *.jks
 local.properties
 
-# Gradle / Android 构建产物
-.gradle/
-build/
-app/build/
+# 演示签名必须入库（保证覆盖安装），但正式发布密钥绝不入库
+*.keystore
+!/android/debug.keystore
+
+# Godot
+.godot/
+*.translation
+export.log
+import.log
+godot_bin/
+*.tpz
+godot.zip
+
+# 构建产物
 *.apk
 *.aab
 *.ap_
-captures/
-.externalNativeBuild/
-.cxx/
+build/
+.gradle/
 
 # IDE / 系统
 .idea/

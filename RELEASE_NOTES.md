@@ -1,36 +1,40 @@
-## v0.1.0 · 可玩原型 APK
+## v0.1.0 · 游戏引擎版可玩 APK
 
-**直接下载**：[avatar-dressup-demo.apk](https://github.com/zjh1934/avatar-dressup-android-demo/releases/download/v0.1.0/avatar-dressup-demo.apk)
+**直接下载（直链永久不变）**：[avatar-dressup-demo.apk](https://github.com/zjh1934/avatar-dressup-android-demo/releases/download/v0.1.0/avatar-dressup-demo.apk)
 
-装到安卓 7.0+ 手机即可运行，无需联网、无需登录、无需 Google Play。
+装到安卓 7.0+ / arm64 手机即可运行，自动横屏，无需联网、无需登录、无需 Google Play。
 
-### 这一版有什么
+### 这一版改了什么
 
-- 15 个捏脸滑条 + 身高/体型调节，拖动即时生效
-- 8 套一键套装，外加「上衣 / 下装 / 鞋履 / 发型」4 个独立槽位，可任意混搭
-- 约 60m × 60m 庭院：地面、小路、20 棵树、围墙、雾与天空
-- 左摇杆走动、右侧拖动转视角、拍照（长按保存图片）
-- 左上角常驻 FPS，方便在中端机上量帧率
+- **不用卸载了**：包名 `com.yuanbao.avatardressup` 写死，签名用的 `android/debug.keystore` 固化进仓库；CI 每次用 `aapt` 比对包名、`apksigner` 比对证书 SHA-256，漂移就构建失败。装过旧包直接覆盖安装即可。
+- **不再是拼出来的人**：换成真实 glTF 模型 `Soldier.glb`（49 根骨骼、4 段动画），代码只负责加载与播放。
+- **人会动**：站着 `Idle`、走动 `Walk`、按「动作」加速 `Run`；头饰/肩甲/披风/手持道具挂在骨骼上跟着摆；场景里还有一只循环跑动的 `Fox.glb`。
+- **改成横屏**：1280×720 landscape，左摇杆走动、右侧拖动转视角、右下四个按钮（动作 / 捏脸 / 换装 / 角色）。
+- **换了真引擎**：Godot 4.3（Skeleton3D / AnimationPlayer / BoneAttachment3D / PBR），CI headless 自动出包。
+
+### 能玩到
+
+15 项捏脸与体型滑条、8 套一键套装、4 个独立装备槽位、第三人称庭院漫游、左上角常驻 FPS 与固定包名标识。
 
 ### 技术信息
 
 | 项 | 值 |
 |---|---|
-| 包名 | `com.yuanbao.avatardressup` |
-| versionName / versionCode | `0.1.0` / `1` |
+| 包名 | `com.yuanbao.avatardressup`（固定） |
+| 签名 | 仓库内 `android/debug.keystore`，SHA-256 由 CI 强制校验 |
+| versionName / versionCode | `0.2.0` / `1` |
 | minSdk / targetSdk | 24 / 35 |
-| 签名 | Android debug keystore（可直接安装） |
-| 依赖 | 无第三方原生依赖；three.js r128 已随包打入 assets |
-| 构建 | GitHub Actions · Gradle 8.9 · AGP 8.6.1 · JDK 17 · `assembleDebug` |
-
-### 验收建议
-
-中端安卓机连续走动 15 分钟，看左上角 FPS 是否稳定 ≥ 24、机身是否发烫；把滑条拖到两端看是否裂模，混搭 10 次看是否穿模。
+| 架构 | arm64-v8a |
+| 屏幕 | landscape（横屏） |
+| 引擎 | Godot 4.3 · gl_compatibility |
+| 资源 | 3 个带骨骼动画的 GLB + 中文 UI 字体子集，全部打进 APK |
+| 构建 | GitHub Actions · Ubuntu · JDK 17 · Android build-tools 35 |
 
 ### 已知限制
 
-- 角色与场景是**程序化占位几何**，不是写实扫描资产；写实观感需后续采购 MetaHuman / Character Creator 5 / Quixel Megascans 并做移动端减面。
-- 本期不含开放世界流式加载、NPC、联机、内购、账号、云存档、布料物理、昼夜天气、iOS 包。
-- CI 保证编译与资源完整性，**真机表现请以实测为准**。
+- 示例模型**没有 BlendShape**，所以捏脸是骨骼缩放 / 材质 / 外挂装备级，还不是五官级；真正的脸宽、眼距、鼻高要换带 morph target 的写实角色。
+- 模型为演示资产（Soldier 来自 three.js examples / Mixamo；CesiumMan、Fox 为 Khronos CC BY 4.0），正式商用前需替换成自有或已授权角色。
+- 本期不含开放世界流式加载、NPC、联机、内购、账号、布料物理、iOS 包。
+- CI 保证出包、包名签名、模型与字体全部打包成功；**真机帧率与温度请实测**。
 
 完整说明见仓库 [README](https://github.com/zjh1934/avatar-dressup-android-demo#readme)。

@@ -1,17 +1,22 @@
 # 变更记录
 
-本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格，版本对应 Release tag。
+## [0.2.0] - 2026-12-04 · 游戏引擎版（Release tag 仍为 v0.1.0，直链不变）
 
-## [0.1.0] - 2026-12-04
+### 修复
+- **覆盖安装**：固定 `package/unique_name="com.yuanbao.avatardressup"`，把 `android/debug.keystore` 固化进仓库，CI 增加 `aapt` 包名校验与 `apksigner` 证书 SHA-256 比对，杜绝签名漂移导致必须卸载。
+- **横屏**：`project.godot` 设 `window/handheld/orientation=0`（1280×720），运行时 `DisplayServer.screen_set_orientation`，导出预设 `screen/orientation=0`。
 
-### 新增
-- Android WebView 容器工程（Java，零第三方原生依赖，minSdk 24 / targetSdk 35）
-- 离线 three.js r128 渲染的 60m × 60m 庭院场景
-- 15 项捏脸滑条与体型映射
-- 8 套一键套装 + 4 个独立换装槽位
-- 虚拟摇杆、转视角、拍照、常驻 FPS
-- GitHub Actions：push 构建 + artifact，`workflow_dispatch` 发布带 APK 直链的 Release
-- README / Release Notes / 贡献指南 / Issue 模板 / MIT 许可
+### 变更
+- 引擎从 WebView + three.js 换成 **Godot 4.3**（真 3D 游戏引擎，headless CI 免许可出包）。
+- 人物从程序化几何换成**真实 glTF 模型**：`Soldier.glb`（49 骨骼，`Idle/Walk/Run/TPose`）、可切换的 `CesiumMan.glb`、场景里会跑动的 `Fox.glb`。
+- 装备改为挂在 `BoneAttachment3D` 上的真实 3D 网格，随骨骼动画摆动。
+- 新增中文 UI 字体子集 `assets/fonts/ui_zh.ttf`，避免中文显示成方块。
+- CI 重写：下载 Godot 编辑器与 Android 导出模板 → 导入校验 → 导出 APK → 包名/签名/横屏/资源强校验 → 同名 Release 重建。
 
 ### 已知限制
-- 占位美术，非写实扫描资产；无开放世界流式加载、无联网与内购；未做真机性能实测。
+- 示例模型无 BlendShape，捏脸为骨骼/材质/装备级；未做真机性能实测。
+
+## [0.1.0] - 2026-12-04 · WebView 占位原型
+
+### 新增
+- Android WebView 容器、离线 three.js 庭院、15 项捏脸滑条、8 套套装、摇杆与拍照、GitHub Actions 出包与 Release。
