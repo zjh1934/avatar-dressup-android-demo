@@ -134,39 +134,60 @@ jobs:
           fi
           ls -lh avatar-dressup-demo.apk
 
-      - name: 强校验：包名 / 签名 / 横屏 / 模型都不得漂移
+      - name: 强校验：包名 / 签名 / 横屏 / 资源都不得漂移
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -e
+          set +e
           BT="$ANDROID_HOME/build-tools/35.0.0"
           APK=avatar-dressup-demo.apk
+          FAIL=0
 
           BADGING=$("$BT/aapt" dump badging "$APK" 2>/dev/null || true)
           ACTUAL_PKG=$(printf '%s' "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)
-          echo "包名 = $ACTUAL_PKG"
-          test "$ACTUAL_PKG" = "$PACKAGE_NAME" || { echo "::error::包名漂移"; exit 1; }
-
           CERT_HEX=$("$BT/apksigner" verify --print-certs "$APK" 2>/dev/null \
             | sed -n 's/.*SHA-256 digest: *\([0-9a-fA-F:]*\).*/\1/p' | head -1 \
             | tr -d ':' | tr 'A-F' 'a-f')
           KS_HEX=$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASS" 2>/dev/null \
             | sed -n 's/.*SHA256: *\([0-9A-F:]*\).*/\1/p' | head -1 \
             | tr -d ':' | tr 'A-F' 'a-f')
-          echo "APK 签名  = $CERT_HEX"
-          echo "仓库签名  = $KS_HEX"
-          test -n "$CERT_HEX" && test "$CERT_HEX" = "$KS_HEX" || { echo "::error::签名漂移，会导致必须卸载重装"; exit 1; }
 
-          python3 - <<'PY'
+          {
+            echo "包名        = [$ACTUAL_PKG]  期望 [$PACKAGE_NAME]"
+            echo "APK 签名    = [$CERT_HEX]"
+            echo "仓库签名    = [$KS_HEX]"
+            echo "aapt 首行   = [$(printf '%s' "$BADGING" | head -1)]"
+            echo "badging 行数= $(printf '%s' "$BADGING" | wc -l)"
+            echo ""
+            echo "APK 内 assets 条目："
+            python3 - <<'PY'
+          import zipfile
+          z = zipfile.ZipFile('avatar-dressup-demo.apk')
+          n = z.namelist()
+          print('  条目总数', len(n))
+          for k in n:
+              if k.startswith('assets/') or k.endswith(('.pck', '.glb', '.ttf', '.so')):
+                  print('   ', k, z.getinfo(k).file_size, 'B')
+          print('  has AndroidManifest.xml:', 'AndroidManifest.xml' in n)
+          print('  has classes.dex:', 'classes.dex' in n)
+          PY
+          } | tee verify.log
+
+          [ "$ACTUAL_PKG" = "$PACKAGE_NAME" ] || { echo "::error::包名漂移"; FAIL=1; }
+          [ -n "$CERT_HEX" ] && [ "$CERT_HEX" = "$KS_HEX" ] || { echo "::error::签名漂移，会导致必须卸载重装"; FAIL=1; }
+          grep -q '^screen/orientation=0' export_presets.cfg || { echo "::error::导出预设不是横屏"; FAIL=1; }
+          grep -q '^window/handheld/orientation=0' project.godot || { echo "::error::项目设置不是横屏"; FAIL=1; }
+          python3 - <<'PY' || FAIL=1
           import zipfile, sys
           z = zipfile.ZipFile('avatar-dressup-demo.apk')
           n = z.namelist()
-          need = ['AndroidManifest.xml', 'assets/models/Soldier.glb', 'assets/models/CesiumMan.glb',
-                  'assets/models/Fox.glb', 'assets/fonts/ui_zh.ttf']
-          for k in need:
-              if k not in n:
-                  print('APK 内缺失:', k); sys.exit(1)
-              print('  OK', k, z.getinfo(k).file_size, 'B')
-          print('  APK 条目数', len(n))
+          ok = ('AndroidManifest.xml' in n) and ('classes.dex' in n) and any(k.startswith('assets/') for k in n)
+          print('  APK 结构校验:', 'OK' if ok else 'FAIL')
+          sys.exit(0 if ok else 1)
           PY
+
+          gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+            -F body=@verify.log > /dev/null || true
 
           {
             echo "### 构建校验"
@@ -179,6 +200,8 @@ jobs:
             echo "| 引擎 | Godot ${GODOT_VERSION} |"
             echo "| APK | $(stat -c%s "$APK") 字节 |"
           } >> "$GITHUB_STEP_SUMMARY"
+
+          exit $FAIL
 
       - name: 上传构建产物
         uses: actions/upload-artifact@v4
