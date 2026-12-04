@@ -1,0 +1,300 @@
+{
+  "source": "MakeHuman Community CC0 (base.obj + 42 shape targets)",
+  "license": "CC0 1.0 Universal",
+  "vertices": 13380,
+  "triangles": 26756,
+  "height_m": 1.75,
+  "blend_shapes": [
+    "face_width_narrow",
+    "face_width_wide",
+    "face_fat_thin",
+    "face_fat_full",
+    "face_age_young",
+    "face_age_old",
+    "cheek_low",
+    "cheek_high",
+    "chin_narrow",
+    "chin_wide",
+    "chin_short",
+    "chin_long",
+    "nose_short",
+    "nose_long",
+    "nose_thin",
+    "nose_wide",
+    "eye_small",
+    "eye_large",
+    "mouth_narrow",
+    "mouth_wide",
+    "shoulder_narrow",
+    "shoulder_wide",
+    "waist_thin",
+    "waist_thick",
+    "leg_short",
+    "leg_long",
+    "hip_narrow",
+    "hip_wide",
+    "bust_small",
+    "bust_large",
+    "muscle_low",
+    "muscle_high",
+    "belly_flat",
+    "belly_round"
+  ],
+  "blend_shape_ui": [
+    {
+      "morph": "face_width_narrow",
+      "label": "脸宽",
+      "category": "face",
+      "direction": -1
+    },
+    {
+      "morph": "face_width_wide",
+      "label": "脸宽",
+      "category": "face",
+      "direction": 1
+    },
+    {
+      "morph": "face_fat_thin",
+      "label": "脸颊",
+      "category": "face",
+      "direction": -1
+    },
+    {
+      "morph": "face_fat_full",
+      "label": "脸颊",
+      "category": "face",
+      "direction": 1
+    },
+    {
+      "morph": "face_age_young",
+      "label": "年龄感",
+      "category": "face",
+      "direction": -1
+    },
+    {
+      "morph": "face_age_old",
+      "label": "年龄感",
+      "category": "face",
+      "direction": 1
+    },
+    {
+      "morph": "cheek_low",
+      "label": "颧骨",
+      "category": "face",
+      "direction": -1
+    },
+    {
+      "morph": "cheek_high",
+      "label": "颧骨",
+      "category": "face",
+      "direction": 1
+    },
+    {
+      "morph": "chin_narrow",
+      "label": "下颌",
+      "category": "face",
+      "direction": -1
+    },
+    {
+      "morph": "chin_wide",
+      "label": "下颌",
+      "category": "face",
+      "direction": 1
+    },
+    {
+      "morph": "chin_short",
+      "label": "下巴长",
+      "category": "face",
+      "direction": -1
+    },
+    {
+      "morph": "chin_long",
+      "label": "下巴长",
+      "category": "face",
+      "direction": 1
+    },
+    {
+      "morph": "nose_short",
+      "label": "鼻高",
+      "category": "face",
+      "direction": -1
+    },
+    {
+      "morph": "nose_long",
+      "label": "鼻高",
+      "category": "face",
+      "direction": 1
+    },
+    {
+      "morph": "nose_thin",
+      "label": "鼻宽",
+      "category": "face",
+      "direction": -1
+    },
+    {
+      "morph": "nose_wide",
+      "label": "鼻宽",
+      "category": "face",
+      "direction": 1
+    },
+    {
+      "morph": "eye_small",
+      "label": "眼大小",
+      "category": "face",
+      "direction": -1
+    },
+    {
+      "morph": "eye_large",
+      "label": "眼大小",
+      "category": "face",
+      "direction": 1
+    },
+    {
+      "morph": "mouth_narrow",
+      "label": "嘴宽",
+      "category": "face",
+      "direction": -1
+    },
+    {
+      "morph": "mouth_wide",
+      "label": "嘴宽",
+      "category": "face",
+      "direction": 1
+    },
+    {
+      "morph": "shoulder_narrow",
+      "label": "肩宽",
+      "category": "body",
+      "direction": -1
+    },
+    {
+      "morph": "shoulder_wide",
+      "label": "肩宽",
+      "category": "body",
+      "direction": 1
+    },
+    {
+      "morph": "waist_thin",
+      "label": "腰围",
+      "category": "body",
+      "direction": -1
+    },
+    {
+      "morph": "waist_thick",
+      "label": "腰围",
+      "category": "body",
+      "direction": 1
+    },
+    {
+      "morph": "leg_short",
+      "label": "腿长",
+      "category": "body",
+      "direction": -1
+    },
+    {
+      "morph": "leg_long",
+      "label": "腿长",
+      "category": "body",
+      "direction": 1
+    },
+    {
+      "morph": "hip_narrow",
+      "label": "臀围",
+      "category": "body",
+      "direction": -1
+    },
+    {
+      "morph": "hip_wide",
+      "label": "臀围",
+      "category": "body",
+      "direction": 1
+    },
+    {
+      "morph": "bust_small",
+      "label": "胸围",
+      "category": "body",
+      "direction": -1
+    },
+    {
+      "morph": "bust_large",
+      "label": "胸围",
+      "category": "body",
+      "direction": 1
+    },
+    {
+      "morph": "muscle_low",
+      "label": "肌肉",
+      "category": "body",
+      "direction": -1
+    },
+    {
+      "morph": "muscle_high",
+      "label": "肌肉",
+      "category": "body",
+      "direction": 1
+    },
+    {
+      "morph": "belly_flat",
+      "label": "腹部",
+      "category": "body",
+      "direction": -1
+    },
+    {
+      "morph": "belly_round",
+      "label": "腹部",
+      "category": "body",
+      "direction": 1
+    }
+  ],
+  "bones": [
+    "pelvis",
+    "spine4",
+    "spine3",
+    "spine2",
+    "spine1",
+    "neck",
+    "head",
+    "l_clavicle",
+    "l_shoulder",
+    "l_elbow",
+    "l_hand",
+    "r_clavicle",
+    "r_shoulder",
+    "r_elbow",
+    "r_hand",
+    "l_upperleg",
+    "l_knee",
+    "l_ankle",
+    "l_foot",
+    "r_upperleg",
+    "r_knee",
+    "r_ankle",
+    "r_foot"
+  ],
+  "bone_parent": {
+    "pelvis": null,
+    "spine4": "pelvis",
+    "spine3": "spine4",
+    "spine2": "spine3",
+    "spine1": "spine2",
+    "neck": "spine1",
+    "head": "neck",
+    "l_clavicle": "spine1",
+    "l_shoulder": "l_clavicle",
+    "l_elbow": "l_shoulder",
+    "l_hand": "l_elbow",
+    "r_clavicle": "spine1",
+    "r_shoulder": "r_clavicle",
+    "r_elbow": "r_shoulder",
+    "r_hand": "r_elbow",
+    "l_upperleg": "pelvis",
+    "l_knee": "l_upperleg",
+    "l_ankle": "l_knee",
+    "l_foot": "l_ankle",
+    "r_upperleg": "pelvis",
+    "r_knee": "r_upperleg",
+    "r_ankle": "r_knee",
+    "r_foot": "r_ankle"
+  },
+  "glb_bytes": 6845816
+}

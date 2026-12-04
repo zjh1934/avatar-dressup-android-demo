@@ -26,10 +26,18 @@
 ## 提交前自检
 
 ```bash
-# Godot 4.3 打开项目，Run 一次，确认横屏、模型会动、摇杆能走
+# 改了 tools/makehuman_data/ 或 build_human_glb.py 必须重跑生成器
+python3 tools/build_human_glb.py
+python3 -c "import json; d=json.load(open('assets/models/human_meta.json')); assert len(d['blend_shapes'])>=30"
+
+# Godot 4.3 打开项目，Run 一次，确认横屏、真人会动、捏脸能变形
 godot --headless --path . --editor --quit
+godot --headless --path . --quit-after 90          # 看 [SMOKE] / [HUMAN] 日志
 godot --headless --path . --export-debug "Android" /tmp/test.apk
 ```
+
+`assets/models/HumanRealistic.glb` 是生成产物，别手改；改滑条请改
+`tools/build_human_glb.py` 的 `MORPH_DEFS`，并同步 `scripts/main.gd` 的 `_face_defs`。
 
 - 不要提交 `*.apk` / `*.aab` / `.godot/` / 任何私密发布密钥；`android/debug.keystore` 是**演示签名**，可以入库
 - 新模型必须带骨骼动画，且写明来源与许可，放进 `assets/models/README.md`

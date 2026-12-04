@@ -1,12 +1,13 @@
-# 写实捏人换装原型（Android · 游戏引擎版）
+# 写实真人捏脸换装原型（Android · Godot 4）
 
 [![构建 APK 并发布 Release](https://github.com/zjh1934/avatar-dressup-android-demo/actions/workflows/build-apk.yml/badge.svg)](https://github.com/zjh1934/avatar-dressup-android-demo/actions/workflows/build-apk.yml)
+![真人模型](https://img.shields.io/badge/写实真人-MakeHuman%20CC0-478CBF)
+![捏脸](https://img.shields.io/badge/真实顶点变形-34%20morphs-orange)
 ![引擎](https://img.shields.io/badge/Godot-4.3-478CBF)
-![屏幕](https://img.shields.io/badge/横屏-16%3A9-orange)
-![平台](https://img.shields.io/badge/Android-arm64%20%2F%20API%2021%2B-3DDC84)
-![许可](https://img.shields.io/badge/license-MIT-blue)
+![屏幕](https://img.shields.io/badge/横屏-16%3A9-blue)
+![许可](https://img.shields.io/badge/license-MIT%20%2B%20CC0-green)
 
-**这一版换成了真正的游戏引擎和真正的 3D 人物模型**：横屏 16:9、左摇杆走动、右侧拖动转视角，角色是带 49 根骨骼和 `Idle / Walk / Run` 动画的 glTF 模型，不是用代码拼出来的几何体。
+**这一版把「真正的写实真人」落实了**：主角是 MakeHuman CC0 参数化人体网格——13,380 顶点 / 26,756 三角面 / 23 根骨骼蒙皮 / **34 个真实 glTF morph targets**。捏脸滑条直接驱动顶点位移，不是缩放、不是换颜色、不是拼几何体。
 
 ## 直接下载安装
 
@@ -18,43 +19,50 @@
 
 手机浏览器打开直链 → 下载 → 允许「安装未知来源」→ 安装。安卓 5.0+ / arm64（建议 7.0+ 中端机验收），无联网、无登录、无 Google Play。
 
-> **只卸载这一次**：如果装过上一版 WebView 竖屏原型，那版是 CI 临时签名，与本版固定签名不同，系统会要求先卸载一次。从本版开始，之后每次 CI 出包都可直接覆盖安装，不再卸载。
+> **只卸载这一次**：如果装过最早期 WebView 竖屏原型，那版是 CI 临时签名，与本版固定签名不同，系统会要求先卸载一次。从 Godot 引擎版开始，之后每次 CI 出包都可直接覆盖安装，不再卸载。
 
-## 上一版的问题，这一版怎么修的
+## 这一轮落实了什么
 
-| 你提的问题 | 这一版的处理 |
+| 之前的短板 | 这一版 |
 |---|---|
-| 每次都要卸载重装 | **包名 + 签名双固定**。包名 `com.yuanbao.avatardressup` 写死在 `export_presets.cfg`；`android/debug.keystore` 固化进仓库，CI 每次用同一把钥匙签名。CI 里加了一步强校验：用 `aapt` 比对包名、`apksigner` 比对 APK 证书与仓库 keystore 的 SHA-256，对不上直接构建失败。以后点同一个直链覆盖安装即可 |
-| 人是你自己拼的 | 换成**真实 glTF 模型文件** `Soldier.glb`（49 骨骼，4 段动画）。代码只负责加载、播放动画、挂装备，不再逐块生成身体 |
-| 人要会动 | `AnimationPlayer` 播放骨骼动画：站着 `Idle`、走动 `Walk`、按「动作」加速 `Run`；场景里另有一只 `Fox.glb` 循环 `Walk` 来回跑。头饰/肩甲/披风/道具挂在 `BoneAttachment3D` 上，跟着骨骼一起摆 |
-| 要横版不要竖版 | `project.godot` 设 `window/handheld/orientation=0`（landscape）、1280×720；运行时再调 `DisplayServer.screen_set_orientation`；导出预设 `screen/orientation=0` |
+| 人是拼出来的几何体 / 低模演示角色 | 换成**真实 3D 真人网格**（MakeHuman CC0），带皮肤 PBR 贴图、头发壳、眼球配件，横屏第三人称 |
+| 捏脸只是骨骼缩放和材质变色 | **17 个双向滑条 → 34 个真实 morph targets**，`set_blend_shape_value` 做顶点位移插值：脸宽、脸颊、年龄感、颧骨、下颌、下巴长、鼻高、鼻宽、眼大小、嘴宽、肩宽、腰围、腿长、臀围、胸围、肌肉、腹部 |
+| 捏脸看不清脸 | 打开「捏脸」面板自动切到**正面脸部特写相机**，能看着脸被推拉变形 |
+| 换模型后不会动 | 真人模型带 23 根骨骼，代码驱动 Idle / Walk / Run：摆臂、迈腿、屈膝、呼吸；点「角色」仍可切回带 `Idle/Walk/Run` 动画的 Soldier / CesiumMan |
+| 许可不清 | 主角色 **CC0 可商用**，源数据与生成脚本全在仓库，CI 可离线复现 |
 
-> 顺带说清上一版为什么必须卸载：包名其实一直是固定的，真正变的是**签名**——GitHub Actions 每次用全新 runner，Android debug keystore 都是临时生成的，签名不同系统就不让覆盖。现在 keystore 入库，问题从根上没了。
+## 为什么是 MakeHuman，不是 MetaHuman
+
+查过一圈后选了能在 CI 里离线、无人值守、许可干净地落地的方案：
+
+- **MakeHuman CC0**：真人体解剖网格 + 40 个官方 `.target` 形变文件（脸/身体都有），CC0 1.0，可商用。生成脚本 `tools/build_human_glb.py` 把它们烘焙成带 morph targets + 骨架蒙皮的 GLB。
+- **查过但没用的 `facecap.glb`**：three.js 的写实扫描人脸，52 个 ARKit blendshapes，但用了 `EXT_meshopt_compression` + KTX2 贴图，Godot 4.3 导不进来；留作 M2 的通道映射参考。
+- **Ready Player Me**：完整真人 + ARKit morph，但免费档是 CC BY-NC 非商用、且需其服务在线，不适合固化进可商用仓库。
+- **MetaHuman / Character Creator 5**：才是影视级写实，但需要 Epic/Reallusion 账号与桌面工具，无法在 GitHub Actions 里自动出包。正式长线项目应换成它们（见文末路线图）。
+
+> 正式长线项目仍按之前结论：大陆用团结引擎 2.0 + URP（Unity 6 已在中国大陆/港澳下架），写实角色走 MetaHuman / CC5，世界资产走 Fab 的 Quixel Megascans。本仓库的固定签名做法、morph 滑条规格、验收清单可直接迁移。
 
 ## 用了什么引擎
 
-**Godot 4.3**（`gl_compatibility` 渲染路径，真·3D 游戏引擎：场景树、Skeleton3D、AnimationPlayer、BoneAttachment3D、PBR 材质、横屏导出）。
+**Godot 4.3**（`gl_compatibility`）：场景树、Skeleton3D、BoneAttachment3D、MeshInstance3D blend shapes、PBR、原生 Android 横屏导出。选它而不是 Unity/UE 的原因很实际——这轮要求 CI 无人值守自动出包 + Release 直链，Godot 开源、headless 免许可、导出模板可直接下载。
 
-选它的原因很实际：这一轮要求「CI 里无人干预自动出包 + Release 直链」，Godot 开源、headless 免许可、导出模板可直接下载；Unity / 团结引擎在 CI 里构建 Android 需要 license 激活文件和额外凭据，UE5 更不可能在 Actions 上轻量出包。所以这一版用 Godot 把**引擎管线真正跑通**。
+## 能玩到什么
 
-**正式长线项目仍按之前的结论**：大陆用团结引擎 2.0 + URP（Unity 6 已在中国大陆/港澳下架），写实扫描级角色走 MetaHuman / Character Creator 5，世界资产走 Fab 的 Quixel Megascans。本仓库的交互规格、验收口径、固定签名做法可以直接迁移过去。
+- **写实真人**：横屏 16:9，第三人称跟随相机，左摇杆走动、右侧拖动转视角
+- **真·捏脸**：17 个滑条，面板打开自动正面特写，拖动即时改变真人网格顶点
+- **会动**：23 根骨骼的待机呼吸 / 走路摆臂迈腿 / 加速跑；场景里另有一只循环跑动的 `Fox.glb`
+- **换装**：8 套一键套装 + 头饰 / 肩甲 / 披风 / 手持 4 个独立槽位（无 / 轻装 / 重装），都是挂在骨骼上的真实 3D 网格
+- **世界**：60m × 60m 庭院、地面小路、20 棵树、围墙、天空光与阴影
+- **HUD**：左上角常驻 FPS 与固定包名标识
 
-## 这一版能玩到什么
+## 「能跑起来」的证据
 
-- **真 3D 人**：`Soldier.glb`（写实军装人形，49 骨骼）；点「角色」可切到 `CesiumMan.glb`（西装人形）
-- **会动**：`Idle / Walk / Run` 随移动自动切换，「动作」按钮切加速；装备随骨骼摆动
-- **15 项捏脸/体型**：身高、胖瘦、头大小、肩宽、胸围、腰围、腿长、臂长、肤色、衣色、装备色、金属感、头饰大小、披风长、道具长 → 作用在骨骼缩放、材质参数与外挂装备上
-- **换装**：8 套一键套装 + 头饰 / 肩甲 / 披风 / 手持 4 个独立槽位（无 / 轻装 / 重装循环），都是挂在骨骼上的真实 3D 网格
-- **横屏世界**：60m × 60m 庭院、地面小路、20 棵树、围墙、天空光与阴影；第三人称跟随相机
-- **HUD**：左上角常驻 FPS 与「包名 + 签名固定」标识，方便中端机验收
+CI 每次都会：
 
-## 诚实的边界
-
-1. **捏脸还不是五官级**：三个示例模型都没有 morph target / BlendShape，所以当前是「骨骼缩放 + 材质 + 外挂装备」级自定义。真正的脸宽、眼距、鼻高需要换成带 BlendShape 的写实角色（CC5 / MetaHuman）。
-2. **模型是演示资产**：`Soldier.glb` 来自 three.js examples（原 Mixamo Vanguard），仅用于原型；`CesiumMan.glb` / `Fox.glb` 来自 Khronos glTF-Sample-Models，CC BY 4.0。正式商用发行前请替换成自有或已授权资产，详见 [assets/models/README.md](assets/models/README.md)。
-3. **中文字体**：`assets/fonts/ui_zh.ttf` 是从 Droid Sans Fallback 提取的 UI 用字子集（57 KB，Apache 2.0），避免 Godot 内置字体把中文显示成方块。
-4. **没在真机上跑过**：CI 只能证明 Godot 工具链出包成功、模型/字体/签名全部打进 APK、脚本无解析错误。帧率和温度请用中端机实测：连续走动 15 分钟 FPS ≥ 24、机身不发烫。
-5. **本期不含**：无缝大世界流式加载、昼夜天气、NPC 任务、联机、物理布料、内购、账号云存档、捏脸数据上传、iOS 包。
+1. 用 Godot headless 导入资源，校验 `human_meta.json`（13,380 顶点 / 26,756 面 / ≥30 morphs / ≥20 骨骼）
+2. **运行时冒烟测试**：实际跑主场景 90 帧，日志打印 `[SMOKE] _ready ok: ... morphs=34` 和 `[SMOKE] blend_shape_value called OK`，断言 morph 被 Godot 导入且 `set_blend_shape_value` 真能调用，脚本运行时报错即标红
+3. 导出 APK，用 `aapt` 校验包名、`apksigner` 比对证书 SHA-256 与仓库 keystore，漂移即失败
+4. 重建同名 Release，APK 直链不变
 
 ## 目录结构
 
@@ -63,53 +71,67 @@
 ├── project.godot                 # 横屏 / 渲染 / 主场景
 ├── export_presets.cfg            # ★ 固定包名 + 固定签名 + 横屏
 ├── android/debug.keystore        # ★ 入库的演示签名（保证覆盖安装）
-├── assets/
-│   ├── models/{Soldier,CesiumMan,Fox}.glb   # ★ 真 3D 模型 + 骨骼动画
-│   ├── models/README.md          # 来源与许可
-│   └── fonts/ui_zh.ttf           # 中文 UI 字体子集
-├── scenes/Main.tscn              # 只挂主脚本
-├── scripts/main.gd               # 场景、模型、动画、装备、横屏 UI、摇杆
-├── .github/workflows/build-apk.yml   # Godot 出包 + 包名/签名强校验 + Release
-├── .github/ISSUE_TEMPLATE/bug_report.md
+├── assets/models/
+│   ├── HumanRealistic.glb        # ★ 写实真人：34 morphs + 23 骨骼 + 皮肤贴图
+│   ├── human_meta.json           #   顶点/三角面/morph 名/骨骼名清单
+│   ├── {Soldier,CesiumMan,Fox}.glb
+│   └── README.md                 #   来源、许可、借鉴与复现说明
+├── assets/fonts/ui_zh.ttf        # 中文 UI 字体子集
+├── tools/
+│   ├── build_human_glb.py        # ★ 从 CC0 源数据生成真人 GLB（离线可复现）
+│   └── makehuman_data/           # ★ base.obj + 40 个 .target（CC0）
+├── scenes/Main.tscn
+├── scripts/main.gd               # 场景、真人模型、morph 捏脸、骨架动画、横屏 UI
+├── .github/workflows/build-apk.yml
 ├── RELEASE_NOTES.md / CHANGELOG.md / CONTRIBUTING.md / LICENSE
 └── README.md
 ```
 
-## 本地打开工程
+## 本地打开 / 复现
 
-装一个 Godot 4.3 标准版，用「导入项目」选本目录的 `project.godot` 即可，不需要 Android Studio。命令行出包：
+装 Godot 4.3 标准版，用「导入项目」选 `project.godot` 即可，不需要 Android Studio。重新生成真人模型：
 
 ```bash
+python3 tools/build_human_glb.py     # 只读仓库内 CC0 源数据，不联网
 godot --headless --path . --export-debug "Android" avatar-dressup-demo.apk
 ```
 
-需要本机有 Android SDK（`ANDROID_HOME`）与 Godot 4.3 的 Android 导出模板。
+出包需要本机 Android SDK（`ANDROID_HOME`）与 Godot 4.3 的 Android 导出模板。
 
 ## 发版与直链
 
-- push 到 `main`：自动跑「Godot headless 实际运行主场景 90 帧 → 导出 APK → 包名/签名/横屏强校验 → 上传 artifact」，任一脚本运行时报错直接标红。
-- 在 Actions 手动 `Run workflow`：重建同名 `v0.1.0` Release 并覆盖 APK，**直链永久不变**。
-- 冒烟测试会在日志里打印 `[SMOKE] _ready ok: model=... bones=49 anims=4`，即人物模型加载成功、骨骼与动画段数可查；这不是静态占位。
-- 想真正更新版本时：改 `export_presets.cfg` 里的 `package/version/name` 与 `RELEASE_NOTES.md`，不要改 `package/unique_name`，也不要换 `android/debug.keystore`。
+- push 到 `main`：自动跑「导入校验 → 90 帧冒烟 → 出包 → 包名/签名/横屏强校验 → 上传 artifact」
+- 在 Actions 手动 `Run workflow`：重建同名 `v0.1.0` Release 并覆盖 APK，**直链永久不变**
+- 改版本只改 `export_presets.cfg` 的 `version/name` 与 `RELEASE_NOTES.md`，**不要改 `package/unique_name`、不要换 `android/debug.keystore`、不要改 tag 和 APK 文件名**
 
-## 验收口径（给外包 / 给自己）
+## 验收口径
 
-- 覆盖安装：装过旧包后直接点新直链安装，不应提示「签名冲突」或要求卸载
-- 横屏：进游戏自动横屏，旋转手机不会变竖屏
-- 模型：能看出是完整 3D 人，走动时四肢摆动，静止时有待机动作
+- 覆盖安装：装过 Godot 引擎版后直接点新直链安装，不应提示签名冲突
+- 横屏：自动横屏，旋转手机不变竖屏
+- **真人**：能看出是完整人体网格；进「捏脸」自动拉近到正面，拖「鼻宽 / 颧骨 / 下颌 / 肩宽」能看到脸和身体真的变形，不是整体缩放
+- **会动**：走动时四肢摆动、静止有呼吸起伏
 - 性能：中端安卓连玩 15 分钟 FPS ≥ 24、机身不烫到握不住
-- 交付物必须含**完整工程源码 + 模型/字体的许可凭证**
+- 交付物含完整工程源码、CC0 源数据、模型/字体许可凭证
+
+## 诚实的边界
+
+1. **是参数化真实人体，不是扫描级数字人**：MakeHuman 网格是解剖学正确的真人比例，但没有照片扫描的毛孔/皱纹细节。要影视级写实需换 MetaHuman / CC5，见下。
+2. **配件是几何体**：头发壳与眼球是挂在 `head` 骨骼上的可拆配件（MakeHuman hair/eyes proxy 的极简替身），主体脸和身体是真网格，没有用几何体拼人。
+3. **没在真机上跑过**：CI 证明引擎启动、主场景跑 90 帧、morph 可驱动、出包与签名校验成功；帧率/温度请用中端机实测。
+4. **本期不含**：无缝大世界流式加载、昼夜天气、NPC、联机、物理布料、内购、账号云存档、捏脸数据上传、iOS 包。
+5. **皮肤贴图是程序化生成**：为保证 CC0 可商用、离线可复现，没有引入第三方扫描皮肤贴图。
 
 ## 路线图
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
-| M1 | WebView 占位原型（v0.1） | ✅ 已被本版替换 |
-| M1+ | **Godot 4 引擎版：真 3D 模型 + 骨骼动画 + 横屏 + 固定包名/签名** | ✅ 本仓库 |
-| M2 | 300m 连续区域、带 BlendShape 的写实角色、20 套服装、ASTC、三档画质、Addressables 分包 | ⬜ |
+| M1 | WebView 占位原型 | ✅ 已替换 |
+| M1+ | Godot 4 引擎版：真 3D 模型 / 横屏 / 固定包名签名 | ✅ |
+| M1++ | **写实真人：34 个真实 morph 捏脸 + 23 骨蒙皮 + 脸部特写** | ✅ 本仓库 |
+| M2 | MetaHuman / CC5 扫描级角色、ARKit 52 通道映射、300m 连续区域、20 套服装、ASTC/LOD/三档画质、分包 | ⬜ |
 | M3 | 软著 / APP 备案 / 隐私合规 / 防沉迷 / TapTap 开放试玩 / Google Play API 36 + AAB | ⬜ |
 | M4 | 版号与商业化 | ⬜ |
 
 ## 许可
 
-工程代码 MIT，见 [LICENSE](LICENSE)。随包资产各有来源，详见 [assets/models/README.md](assets/models/README.md)。
+工程代码 MIT，见 [LICENSE](LICENSE)。主角色资产为 **MakeHuman Community CC0 1.0**；其余模型与字体各有来源，详见 [assets/models/README.md](assets/models/README.md)。

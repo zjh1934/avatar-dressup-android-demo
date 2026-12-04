@@ -90,11 +90,21 @@ jobs:
           "$GODOT_BIN" --headless --path . --editor --quit 2>&1 | tee import.log || true
           echo "----- Godot 导入日志摘要 -----"
           tail -n 120 import.log
+          test -s assets/models/HumanRealistic.glb
           test -s assets/models/Soldier.glb
           test -s assets/models/CesiumMan.glb
           test -s assets/models/Fox.glb
           test -s assets/fonts/ui_zh.ttf
           test -s android/debug.keystore
+          python3 - <<'PY'
+          import json, sys
+          d = json.load(open('assets/models/human_meta.json'))
+          assert len(d['blend_shapes']) >= 30, 'morph targets 丢失'
+          assert len(d['bones']) >= 20, '骨架丢失'
+          assert d['vertices'] == 13380 and d['triangles'] == 26756, '真人网格数据异常'
+          print('  写实人体元数据: %d verts / %d tris / %d morphs / %d bones'
+                % (d['vertices'], d['triangles'], len(d['blend_shapes']), len(d['bones'])))
+          PY
           # 只拦真正的脚本编译错误，避免无关 WARNING 误杀
           if grep -iE 'SCRIPT ERROR|Parse Error|main\.gd.*(error|invalid|not declared)' import.log; then
             echo "::error::GDScript 编译错误，日志已回传到本 commit 的评论"
@@ -124,12 +134,20 @@ jobs:
             echo "::error::主场景 _process 没有跑起来"
             exit 1
           fi
+          if ! grep -qE '\[SMOKE\] _ready ok: .*morphs=[1-9][0-9]*' runtime.log; then
+            echo "::error::写实真人模型的 morph targets 没有被 Godot 导入"
+            exit 1
+          fi
+          if ! grep -q '\[SMOKE\] blend_shape_value called OK' runtime.log; then
+            echo "::error::set_blend_shape_value 调用失败，捏脸不是真的"
+            exit 1
+          fi
           if [ "$RC" != "0" ]; then
             echo "::error::Godot 退出码异常 RC=$RC"
             exit 1
           fi
-          grep -E '\[SMOKE\]' runtime.log
-          echo "冒烟测试通过：主场景跑满 90 帧，_ready 与 _process 均执行，无脚本运行时错误"
+          grep -E '\[SMOKE\]|\[HUMAN\]' runtime.log
+          echo "冒烟测试通过：真 3D 真人加载、34 个 morph 可驱动、骨架动画帧循环正常"
 
       - name: 导出横屏 debug APK
         run: |

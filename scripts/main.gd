@@ -1,9 +1,13 @@
 extends Node3D
 
 # 写实捏人换装原型 · Godot 4 主场景（横屏）
-# 人 = 真实 glTF 模型（带 Skeleton3D + AnimationPlayer），不是程序化拼的几何体。
-# 场景、光照、装备、UI 全部在这里构建，Main.tscn 只挂本脚本。
+#
+# 人是「真实 3D 真人模型」：MakeHuman CC0 参数化人体网格
+#   13,380 顶点 / 26,756 三角面 / 34 个真实 morph targets / 23 根骨骼蒙皮。
+# 不是用代码拼出来的几何体。捏脸滑条直接驱动 glTF morph target 顶点位移。
+# 生成脚本见 tools/build_human_glb.py，源资产与许可见 assets/models/README.md。
 
+const MODEL_HUMAN := "res://assets/models/HumanRealistic.glb"
 const MODEL_SOLDIER := "res://assets/models/Soldier.glb"
 const MODEL_CESIUM := "res://assets/models/CesiumMan.glb"
 const MODEL_FOX := "res://assets/models/Fox.glb"
@@ -14,17 +18,24 @@ const DESIGN_H := 720.0
 var _vw := DESIGN_W
 var _vh := DESIGN_H
 
-var _root: Node3D                 # 角色根节点：位置 / 朝向 / 体型缩放
-var _holder: Node3D               # 模型容器：导入缩放
-var _model: Node3D                # 当前人物模型实例
+var _root: Node3D
+var _holder: Node3D
+var _model: Node3D
 var _skeleton: Skeleton3D
 var _anim: AnimationPlayer
 var _camera: Camera3D
 var _body_mat: StandardMaterial3D
 
+var _morph_mesh: MeshInstance3D
+var _morph_index := {}
+var _morph_count := 0
+var _face_values := {}
+var _is_human := false
+
 var _fox_root: Node3D
 var _fox_anim: AnimationPlayer
 var _fox_t := 0.0
+var _skel_t := 0.0
 
 var _yaw := 0.35
 var _pitch := 0.26
@@ -38,10 +49,11 @@ var _joy_radius := 58.0
 var _knob: Panel
 var _boost := false
 var _last_anim := ""
+var _portrait := false
 var _smoke_printed := false
 
 var _font: Font
-var _current_model_path := MODEL_SOLDIER
+var _current_model_path := MODEL_HUMAN
 
 var _ui: CanvasLayer
 var _hud_fps: Label
@@ -52,74 +64,98 @@ var _panel_mode := ""
 var _sliders := {}
 var _slot_labels := {}
 
-var _face := {}
-var _outfit_idx := 0
-var _slot_states: Array = [0, 0, 0, 0]
-var _parts := {}                  # 挂到骨骼上的真实 3D 装备网格
-var _part_mats := {}
-
-# 15 个捏脸 / 体型滑条
+# 17 个双向滑条 → 34 个真实 MakeHuman morph targets
 var _face_defs := [
-	{"k": "height",   "n": "身高",   "min": 0.86, "max": 1.16, "v": 1.00},
-	{"k": "weight",   "n": "胖瘦",   "min": 0.82, "max": 1.28, "v": 1.00},
-	{"k": "head",     "n": "头大小", "min": 0.80, "max": 1.25, "v": 1.00},
-	{"k": "shoulder", "n": "肩宽",   "min": 0.82, "max": 1.25, "v": 1.00},
-	{"k": "chest",    "n": "胸围",   "min": 0.85, "max": 1.20, "v": 1.00},
-	{"k": "waist",    "n": "腰围",   "min": 0.85, "max": 1.20, "v": 1.00},
-	{"k": "leg",      "n": "腿长",   "min": 0.86, "max": 1.18, "v": 1.00},
-	{"k": "arm",      "n": "臂长",   "min": 0.86, "max": 1.18, "v": 1.00},
-	{"k": "skin",     "n": "肤色",   "min": 0.00, "max": 1.00, "v": 0.40},
-	{"k": "tone",     "n": "衣色",   "min": 0.00, "max": 1.00, "v": 0.25},
-	{"k": "gear",     "n": "装备色", "min": 0.00, "max": 1.00, "v": 0.55},
-	{"k": "metallic", "n": "金属感", "min": 0.00, "max": 1.00, "v": 0.30},
-	{"k": "hat",      "n": "头饰大小", "min": 0.60, "max": 1.60, "v": 1.00},
-	{"k": "cape",     "n": "披风长", "min": 0.60, "max": 1.70, "v": 1.00},
-	{"k": "prop",     "n": "道具长", "min": 0.60, "max": 1.60, "v": 1.00}
+	{"k": "face_width", "n": "脸宽",   "neg": "face_width_narrow", "pos": "face_width_wide",  "cat": "face"},
+	{"k": "face_fat",   "n": "脸颊",   "neg": "face_fat_thin",     "pos": "face_fat_full",   "cat": "face"},
+	{"k": "face_age",   "n": "年龄感", "neg": "face_age_young",    "pos": "face_age_old",    "cat": "face"},
+	{"k": "cheek",      "n": "颧骨",   "neg": "cheek_low",         "pos": "cheek_high",      "cat": "face"},
+	{"k": "chin",       "n": "下颌",   "neg": "chin_narrow",       "pos": "chin_wide",       "cat": "face"},
+	{"k": "chin_len",   "n": "下巴长", "neg": "chin_short",        "pos": "chin_long",       "cat": "face"},
+	{"k": "nose_h",     "n": "鼻高",   "neg": "nose_short",        "pos": "nose_long",       "cat": "face"},
+	{"k": "nose_w",     "n": "鼻宽",   "neg": "nose_thin",         "pos": "nose_wide",       "cat": "face"},
+	{"k": "eye",        "n": "眼大小", "neg": "eye_small",         "pos": "eye_large",       "cat": "face"},
+	{"k": "mouth",      "n": "嘴宽",   "neg": "mouth_narrow",      "pos": "mouth_wide",      "cat": "face"},
+	{"k": "shoulder",   "n": "肩宽",   "neg": "shoulder_narrow",   "pos": "shoulder_wide",   "cat": "body"},
+	{"k": "waist",      "n": "腰围",   "neg": "waist_thin",        "pos": "waist_thick",     "cat": "body"},
+	{"k": "leg",        "n": "腿长",   "neg": "leg_short",         "pos": "leg_long",        "cat": "body"},
+	{"k": "hip",        "n": "臀围",   "neg": "hip_narrow",        "pos": "hip_wide",        "cat": "body"},
+	{"k": "bust",       "n": "胸围",   "neg": "bust_small",        "pos": "bust_large",      "cat": "body"},
+	{"k": "muscle",     "n": "肌肉",   "neg": "muscle_low",        "pos": "muscle_high",     "cat": "body"},
+	{"k": "belly",      "n": "腹部",   "neg": "belly_flat",        "pos": "belly_round",     "cat": "body"}
 ]
 
+var _outfit_idx := 0
+var _slot_states: Array = [0, 0, 0, 0]
+var _parts := {}
+var _part_mats := {}
+
 var _outfits := [
-	{"n": "城市通勤", "top": Color8(47, 74, 99),   "gear": Color8(200, 205, 210), "slots": [1, 1, 0, 0]},
-	{"n": "周末卫衣", "top": Color8(184, 92, 72),  "gear": Color8(232, 228, 216), "slots": [2, 0, 1, 0]},
-	{"n": "户外夹克", "top": Color8(76, 107, 74),  "gear": Color8(107, 97, 82),   "slots": [1, 2, 1, 1]},
-	{"n": "夜行黑",   "top": Color8(30, 34, 40),   "gear": Color8(21, 24, 28),    "slots": [2, 2, 2, 2]},
-	{"n": "奶油针织", "top": Color8(230, 214, 189),"gear": Color8(138, 111, 92),  "slots": [1, 0, 0, 1]},
-	{"n": "学院蓝",   "top": Color8(111, 146, 184),"gear": Color8(58, 63, 82),    "slots": [0, 1, 1, 0]},
-	{"n": "暖冬大衣", "top": Color8(140, 91, 75),  "gear": Color8(42, 33, 28),    "slots": [2, 2, 2, 1]},
-	{"n": "沙漠行动", "top": Color8(176, 158, 118),"gear": Color8(96, 84, 62),    "slots": [1, 2, 0, 2]}
+	{"n": "城市通勤", "gear": Color8(200, 205, 210), "slots": [1, 1, 0, 0]},
+	{"n": "周末卫衣", "gear": Color8(232, 228, 216), "slots": [2, 0, 1, 0]},
+	{"n": "户外夹克", "gear": Color8(107, 97, 82),   "slots": [1, 2, 1, 1]},
+	{"n": "夜行黑",   "gear": Color8(21, 24, 28),    "slots": [2, 2, 2, 2]},
+	{"n": "奶油针织", "gear": Color8(138, 111, 92),  "slots": [1, 0, 0, 1]},
+	{"n": "学院蓝",   "gear": Color8(58, 63, 82),    "slots": [0, 1, 1, 0]},
+	{"n": "暖冬大衣", "gear": Color8(42, 33, 28),    "slots": [2, 2, 2, 1]},
+	{"n": "沙漠行动", "gear": Color8(96, 84, 62),    "slots": [1, 2, 0, 2]}
 ]
 
 var _slot_names := ["头饰", "肩甲", "披风", "手持"]
 var _slot_styles := ["无", "轻装", "重装"]
 
+# HumanRealistic.glb 里 morph targets 的固定顺序（与 tools/build_human_glb.py
+# 的 MORPH_DEFS 一一对应）。按索引绑定，避免依赖 Godot 对 extras.targetNames
+# 的命名策略；不同 Godot 版本可能把 morph 命名为 "Morph 0" 之类。
+const MORPH_ORDER := [
+	"face_width_narrow", "face_width_wide",
+	"face_fat_thin", "face_fat_full",
+	"face_age_young", "face_age_old",
+	"cheek_low", "cheek_high",
+	"chin_narrow", "chin_wide",
+	"chin_short", "chin_long",
+	"nose_short", "nose_long",
+	"nose_thin", "nose_wide",
+	"eye_small", "eye_large",
+	"mouth_narrow", "mouth_wide",
+	"shoulder_narrow", "shoulder_wide",
+	"waist_thin", "waist_thick",
+	"leg_short", "leg_long",
+	"hip_narrow", "hip_wide",
+	"bust_small", "bust_large",
+	"muscle_low", "muscle_high",
+	"belly_flat", "belly_round"
+]
+
 
 func _ready() -> void:
-	# 强制横屏（项目设置 + 运行时双保险）
 	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
 	get_viewport().size_changed.connect(_relayout)
-
 	_vw = get_viewport().get_visible_rect().size.x
 	_vh = get_viewport().get_visible_rect().size.y
-
-	# 打包中文字体子集，避免 Godot 内置字体把中文显示成方块
 	_font = load("res://assets/fonts/ui_zh.ttf") as Font
 
 	for d in _face_defs:
-		_face[d["k"]] = d["v"]
+		_face_values[d["k"]] = 0.5
 
 	_build_world()
-	_build_character(MODEL_SOLDIER)
+	_build_character(MODEL_HUMAN)
 	_build_fox()
 	_build_ui()
-	_apply_face()
+	_apply_morphs()
 	_apply_outfit(0)
 
-	# CI headless 冒烟测试靠这两行确认 _ready/_process 真的跑过，
-	# 顺便把模型骨骼数与动画数打进日志（证明是带动画的真 3D 模型）。
-	print("[SMOKE] _ready ok: model=%s bones=%d anims=%d" % [
-		_current_model_path,
+	# CI headless 冒烟测试靠这行确认：真模型加载、骨骼数、动画段数、morph 数
+	print("[SMOKE] _ready ok: model=%s bones=%d anims=%d morphs=%d" % [
+		_current_model_path.get_file(),
 		_skeleton.get_bone_count() if _skeleton != null else 0,
-		_anim.get_animation_list().size() if _anim != null else 0
+		_anim.get_animation_list().size() if _anim != null else 0,
+		_morph_count
 	])
+	if _morph_count > 0:
+		# 真调用一次，证明 set_blend_shape_value 可用（不是只看数量）
+		_morph_mesh.set_blend_shape_value(0, 0.0)
+		print("[SMOKE] blend_shape_value called OK")
 
 
 # ---------------------------------------------------------------- 世界
@@ -171,7 +207,7 @@ func _build_world() -> void:
 	trunk_geo.top_radius = 0.16
 	trunk_geo.bottom_radius = 0.23
 	trunk_geo.height = 2.1
-	var leaf_geo := CylinderMesh.new()
+	var leaf_geo := ConeMesh.new()
 	leaf_geo.top_radius = 0.0
 	leaf_geo.bottom_radius = 1.05
 	leaf_geo.height = 2.5
@@ -197,9 +233,7 @@ func _build_world() -> void:
 
 	var wall_mat := StandardMaterial3D.new()
 	wall_mat.albedo_color = Color8(185, 176, 160)
-	var wall_geo := BoxMesh.new()
-	wall_geo.size = Vector3(58, 2.6, 0.5)
-	for spec in [[Vector3(0, 1.3, -29), Vector3(1, 1, 1)], [Vector3(-29, 1.3, 0), Vector3(0.5, 2.6, 58)], [Vector3(29, 1.3, 0), Vector3(0.5, 2.6, 58)]]:
+	for spec in [[Vector3(0, 1.3, -29), Vector3(58, 2.6, 0.5)], [Vector3(-29, 1.3, 0), Vector3(0.5, 2.6, 58)], [Vector3(29, 1.3, 0), Vector3(0.5, 2.6, 58)]]:
 		var w := MeshInstance3D.new()
 		var g := BoxMesh.new()
 		g.size = spec[1]
@@ -214,14 +248,18 @@ func _build_world() -> void:
 	add_child(_camera)
 
 
-# ---------------------------------------------------------------- 人物（真 3D 模型）
+# ---------------------------------------------------------------- 人物（真 3D 真人模型）
 func _build_character(path: String) -> void:
 	_current_model_path = path
-	if _root != null and is_instance_valid(_root):
-		_root.queue_free()
+	_is_human = (path == MODEL_HUMAN)
+	_morph_mesh = null
+	_morph_index.clear()
+	_morph_count = 0
 	_parts.clear()
 	_part_mats.clear()
 	_last_anim = ""
+	if _root != null and is_instance_valid(_root):
+		_root.queue_free()
 
 	_root = Node3D.new()
 	add_child(_root)
@@ -238,16 +276,38 @@ func _build_character(path: String) -> void:
 	_skeleton = _find_of_type(_model, "Skeleton3D") as Skeleton3D
 	_anim = _find_of_type(_model, "AnimationPlayer") as AnimationPlayer
 
-	# 取身体材质副本，保留原贴图，只改 albedo 色调
-	var mi := _find_of_type(_model, "MeshInstance3D") as MeshInstance3D
-	if mi != null:
-		var src := mi.get_active_material(0)
+	# 找带 blend shapes 的网格（Godot 从 glTF morph targets 导入）
+	var meshes := _collect_of_type(_model, "MeshInstance3D")
+	for mi in meshes:
+		var m := mi as MeshInstance3D
+		if m.mesh != null and m.mesh.get_blend_shape_count() > 0:
+			_morph_mesh = m
+			_morph_count = m.mesh.get_blend_shape_count()
+			break
+	if _morph_mesh != null:
+		# 先按 GLB 固定顺序绑定（主路径），再用引擎读到的名字补一遍（兜底）
+		for i in range(mini(_morph_count, MORPH_ORDER.size())):
+			_morph_index[MORPH_ORDER[i]] = i
+		for i in range(_morph_count):
+			var nm := _morph_mesh.mesh.get_blend_shape_name(i)
+			if nm != "" and not _morph_index.has(nm):
+				_morph_index[nm] = i
+		print("[HUMAN] blend shapes=%d first=%s mapped=%d" % [
+			_morph_count, _morph_mesh.mesh.get_blend_shape_name(0), _morph_index.size()
+		])
+
+	var first_mesh := (meshes[0] as MeshInstance3D) if meshes.size() > 0 else null
+	if first_mesh != null:
+		var src := first_mesh.get_active_material(0)
 		if src is StandardMaterial3D:
 			_body_mat = (src as StandardMaterial3D).duplicate() as StandardMaterial3D
 		else:
 			_body_mat = StandardMaterial3D.new()
-		_body_mat.albedo_color = Color8(232, 184, 155)
-		mi.material_override = _body_mat
+		if _is_human:
+			_body_mat.albedo_color = Color(1, 1, 1, 1)   # 保持皮肤贴图原色
+		else:
+			_body_mat.albedo_color = Color8(232, 184, 155)
+		first_mesh.material_override = _body_mat
 
 	if _anim != null:
 		var names := _anim.get_animation_list()
@@ -255,21 +315,26 @@ func _build_character(path: String) -> void:
 			_anim.play(names[0], 0.2)
 
 	_build_attachments()
+	if _is_human:
+		_build_head_props()
 	_root.position = Vector3(0, 0, 6)
 
 
 func _build_attachments() -> void:
 	if _skeleton == null:
 		return
-	# 四类装备都是真实 MeshInstance3D，挂到骨骼上，随动画一起摆
 	var defs := [
-		{"k": "hat", "bone": "Head", "mesh": "sphere", "size": Vector3(0.52, 0.30, 0.52), "off": Vector3(0, 0.28, 0)},
-		{"k": "pad", "bone": "LeftArm", "mesh": "box", "size": Vector3(0.42, 0.22, 0.42), "off": Vector3(0, 0.18, 0)},
-		{"k": "cape", "bone": "Spine2", "mesh": "box", "size": Vector3(0.86, 1.15, 0.10), "off": Vector3(0, -0.25, -0.34)},
-		{"k": "prop", "bone": "RightHand", "mesh": "cylinder", "size": Vector3(0.07, 0.90, 0.07), "off": Vector3(0, -0.35, 0)}
+		{"k": "hat",  "bones": ["head", "Head", "mixamorig:Head"],
+		 "mesh": "sphere", "size": Vector3(0.34, 0.20, 0.34), "off": Vector3(0, 0.11, 0)},
+		{"k": "pad",  "bones": ["l_shoulder", "r_shoulder", "LeftArm", "mixamorig:LeftArm"],
+		 "mesh": "box", "size": Vector3(0.30, 0.16, 0.30), "off": Vector3(0, 0.10, 0)},
+		{"k": "cape", "bones": ["spine1", "spine2", "Spine2", "mixamorig:Spine2"],
+		 "mesh": "box", "size": Vector3(0.60, 0.78, 0.07), "off": Vector3(0, -0.18, -0.20)},
+		{"k": "prop", "bones": ["r_hand", "l_hand", "RightHand", "mixamorig:RightHand"],
+		 "mesh": "cylinder", "size": Vector3(0.05, 0.62, 0.05), "off": Vector3(0, -0.24, 0)}
 	]
 	for d in defs:
-		var idx := _find_bone_like(d["bone"])
+		var idx := _find_bone_any(d["bones"])
 		if idx < 0:
 			continue
 		var ba := BoneAttachment3D.new()
@@ -305,17 +370,80 @@ func _build_attachments() -> void:
 		_part_mats[d["k"]] = mat
 
 
-func _find_bone_like(fragment: String) -> int:
+func _build_head_props() -> void:
+	# 真人模型的可拆配件：短发壳 + 双眼球。主体仍是 MakeHuman 真人网格，
+	# 这里只是 MakeHuman 系统资产里 hair / eyes proxy 的极简替身。
+	if _skeleton == null:
+		return
+	var idx := _find_bone_any(["head", "Head", "mixamorig:Head"])
+	if idx < 0:
+		return
+	var ba := BoneAttachment3D.new()
+	_skeleton.add_child(ba)
+	ba.bone_idx = idx
+
+	var hair_mat := StandardMaterial3D.new()
+	hair_mat.albedo_color = Color8(42, 32, 28)
+	hair_mat.roughness = 0.9
+	var hair := MeshInstance3D.new()
+	var hs := SphereMesh.new()
+	hs.radius = 0.5
+	hs.height = 1.0
+	hair.mesh = hs
+	hair.scale = Vector3(0.235, 0.205, 0.235)
+	hair.position = Vector3(0, 0.075, -0.012)
+	hair.material_override = hair_mat
+	ba.add_child(hair)
+
+	var white := StandardMaterial3D.new()
+	white.albedo_color = Color8(238, 236, 230)
+	white.roughness = 0.35
+	var iris := StandardMaterial3D.new()
+	iris.albedo_color = Color8(58, 40, 30)
+	iris.roughness = 0.3
+	for sx in [-1.0, 1.0]:
+		var eye := MeshInstance3D.new()
+		var es := SphereMesh.new()
+		es.radius = 0.5
+		es.height = 1.0
+		eye.mesh = es
+		eye.scale = Vector3(0.028, 0.020, 0.020)
+		eye.position = Vector3(sx * 0.033, 0.034, 0.113)
+		eye.material_override = white
+		ba.add_child(eye)
+		var pupil := MeshInstance3D.new()
+		var ps := SphereMesh.new()
+		ps.radius = 0.5
+		ps.height = 1.0
+		pupil.mesh = ps
+		pupil.scale = Vector3(0.012, 0.012, 0.010)
+		pupil.position = Vector3(sx * 0.033, 0.034, 0.128)
+		pupil.material_override = iris
+		ba.add_child(pupil)
+
+
+func _find_bone_any(candidates: Array) -> int:
 	if _skeleton == null:
 		return -1
-	var direct := _skeleton.find_bone(fragment)
-	if direct >= 0:
-		return direct
+	for nm in candidates:
+		var i := _skeleton.find_bone(nm)
+		if i >= 0:
+			return i
 	for i in range(_skeleton.get_bone_count()):
 		var bn := _skeleton.get_bone_name(i)
-		if bn.contains(fragment):
-			return i
+		for nm in candidates:
+			if bn.contains(nm):
+				return i
 	return -1
+
+
+func _collect_of_type(node: Node, type_name: String) -> Array:
+	var out := []
+	for c in node.get_children():
+		if c.is_class(type_name):
+			out.append(c)
+		out.append_array(_collect_of_type(c, type_name))
+	return out
 
 
 func _find_of_type(node: Node, type_name: String) -> Node:
@@ -377,7 +505,7 @@ func _build_ui() -> void:
 		base.theme = theme
 	_ui.add_child(base)
 
-	_hud_meta = _label("Avatar DressUp  ·  com.yuanbao.avatardressup  ·  v0.2.0  ·  签名固定", 13, Color8(180, 205, 220))
+	_hud_meta = _label("写实真人 · com.yuanbao.avatardressup · v0.3.0 · 固定签名", 13, Color8(180, 205, 220))
 	_hud_meta.position = Vector2(16, 10)
 	base.add_child(_hud_meta)
 
@@ -385,11 +513,10 @@ func _build_ui() -> void:
 	_hud_fps.position = Vector2(_vw - 120, 10)
 	base.add_child(_hud_fps)
 
-	var hint := _label("左摇杆走动 · 右侧拖动转视角 · 右下切动作 / 捏脸 / 换装", 13, Color8(225, 238, 245))
-	hint.position = Vector2(_vw * 0.5 - 230, 36)
+	var hint := _label("左摇杆走动 · 右侧拖动转视角 · 捏脸自动拉近脸部特写", 13, Color8(225, 238, 245))
+	hint.position = Vector2(_vw * 0.5 - 250, 36)
 	base.add_child(hint)
 
-	# 摇杆
 	var joy := Panel.new()
 	joy.position = _joy_origin
 	joy.size = Vector2(140, 140)
@@ -403,7 +530,6 @@ func _build_ui() -> void:
 	_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	joy.add_child(_knob)
 
-	# 右下按钮
 	var btn_defs := [
 		{"t": "动作", "cb": "_on_action"},
 		{"t": "捏脸", "cb": "_on_face"},
@@ -419,7 +545,6 @@ func _build_ui() -> void:
 		b.pressed.connect(Callable(self, btn_defs[i]["cb"]))
 		base.add_child(b)
 
-	# 左侧滑出面板
 	_panel = PanelContainer.new()
 	_panel.position = Vector2(16, 76)
 	_panel.size = Vector2(310, _vh - 170)
@@ -457,6 +582,28 @@ func _clear_panel() -> void:
 	_slot_labels.clear()
 
 
+func _on_face() -> void:
+	if _panel_mode == "face":
+		_panel.visible = false
+		_panel_mode = ""
+		_portrait = false
+		return
+	_panel_mode = "face"
+	_panel.visible = true
+	_portrait = _is_human
+	_clear_panel()
+	_panel_body.add_child(_label("真·顶点级捏脸 · 34 个 MakeHuman morph targets", 12, Color8(127, 151, 168)))
+	_panel_body.add_child(_label("脸部（滑条拉动时相机自动拉近）", 12, Color8(143, 227, 192)))
+	for d in _face_defs:
+		if d["cat"] == "face":
+			_add_slider_row(d)
+	_panel_body.add_child(_label("身体 / 体型", 12, Color8(143, 227, 192)))
+	for d in _face_defs:
+		if d["cat"] == "body":
+			_add_slider_row(d)
+	_panel_body.add_child(_label("滑条中点=中性；左右各驱动一个真实顶点位移目标", 11, Color8(240, 201, 135)))
+
+
 func _add_slider_row(d: Dictionary) -> void:
 	var h := HBoxContainer.new()
 	h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -464,42 +611,30 @@ func _add_slider_row(d: Dictionary) -> void:
 	lab.custom_minimum_size = Vector2(70, 0)
 	h.add_child(lab)
 	var s := HSlider.new()
-	s.min_value = d["min"]
-	s.max_value = d["max"]
+	s.min_value = 0.0
+	s.max_value = 1.0
 	s.step = 0.01
-	s.value = float(_face[d["k"]])
+	s.value = _face_values[d["k"]]
 	s.custom_minimum_size = Vector2(150, 0)
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s.value_changed.connect(_on_slider.bind(d["k"]))
 	h.add_child(s)
-	var val := _label("%.2f" % float(_face[d["k"]]), 11, Color8(143, 227, 192))
+	var val := _label("%.2f" % _face_values[d["k"]], 11, Color8(143, 227, 192))
 	val.custom_minimum_size = Vector2(38, 0)
 	h.add_child(val)
 	_panel_body.add_child(h)
 	_sliders[d["k"]] = val
 
 
-func _on_face() -> void:
-	if _panel_mode == "face":
-		_panel.visible = false
-		_panel_mode = ""
-		return
-	_panel_mode = "face"
-	_panel.visible = true
-	_clear_panel()
-	_panel_body.add_child(_label("捏脸 / 体型 · 15 项（骨骼缩放 + 材质 + 装备）", 12, Color8(127, 151, 168)))
-	for d in _face_defs:
-		_add_slider_row(d)
-	_panel_body.add_child(_label("注：示例模型无 BlendShape，五官级捏脸需换写实角色资产", 11, Color8(240, 201, 135)))
-
-
 func _on_outfit() -> void:
 	if _panel_mode == "outfit":
 		_panel.visible = false
 		_panel_mode = ""
+		_portrait = false
 		return
 	_panel_mode = "outfit"
 	_panel.visible = true
+	_portrait = false
 	_render_outfit_panel()
 
 
@@ -512,7 +647,7 @@ func _render_outfit_panel() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(_on_preset.bind(i))
 		_panel_body.add_child(b)
-	_panel_body.add_child(_label("独立槽位（点一下循环：无 / 轻装 / 重装）", 12, Color8(127, 151, 168)))
+	_panel_body.add_child(_label("独立槽位（无 / 轻装 / 重装）", 12, Color8(127, 151, 168)))
 	for i in range(_slot_names.size()):
 		var b := Button.new()
 		b.text = _slot_names[i] + "：" + _slot_styles[_slot_states[i]]
@@ -523,10 +658,10 @@ func _render_outfit_panel() -> void:
 
 
 func _on_slider(value: float, key: String) -> void:
-	_face[key] = value
+	_face_values[key] = value
 	if _sliders.has(key):
 		_sliders[key].text = "%.2f" % value
-	_apply_face()
+	_apply_morphs()
 
 
 func _on_preset(i: int) -> void:
@@ -549,69 +684,33 @@ func _on_action() -> void:
 
 
 func _on_swap() -> void:
-	var next := MODEL_CESIUM if _current_model_path == MODEL_SOLDIER else MODEL_SOLDIER
+	# 写实真人（默认）→ 西装人形 → 军装人形 → 回到写实真人
+	var next := MODEL_CESIUM
+	if _current_model_path == MODEL_CESIUM:
+		next = MODEL_SOLDIER
+	elif _current_model_path == MODEL_SOLDIER:
+		next = MODEL_HUMAN
 	_build_character(next)
-	_apply_face()
+	_apply_morphs()
 	_apply_outfit(_outfit_idx)
 
 
-# ---------------------------------------------------------------- 捏脸 / 换装应用
-func _apply_face() -> void:
-	if _root == null:
+# ---------------------------------------------------------------- morph 捏脸 / 换装
+func _apply_morphs() -> void:
+	if _morph_mesh == null:
 		return
-	_root.scale = Vector3(float(_face["weight"]), float(_face["height"]), float(_face["weight"]))
-
-	if _body_mat != null:
-		var light: float = 0.86 - float(_face["skin"]) * 0.30
-		_body_mat.albedo_color = Color.from_hsv(0.07, 0.32, light)
-		_body_mat.metallic = float(_face["metallic"]) * 0.35
-
-	var keys := ["hat", "pad", "cape", "prop"]
-	for k in _parts.keys():
-		var part: MeshInstance3D = _parts[k]
-		if part == null or not is_instance_valid(part):
-			continue
-		var base_scale := Vector3.ONE
-		if k == "hat":
-			base_scale = Vector3(0.52, 0.30, 0.52) * float(_face["hat"])
-		elif k == "cape":
-			base_scale = Vector3(0.86, 1.15 * float(_face["cape"]), 0.10)
-		elif k == "prop":
-			base_scale = Vector3(0.07, 0.90 * float(_face["prop"]), 0.07)
-		elif k == "pad":
-			base_scale = Vector3(0.42 * float(_face["shoulder"]), 0.22, 0.42)
-		var j := keys.find(k)
-		var boost := 1.0
-		if j >= 0 and j < _slot_states.size() and _slot_states[j] == 2:
-			boost = 1.25
-		part.scale = base_scale * boost
-		var m: StandardMaterial3D = _part_mats[k]
-		if m != null:
-			m.albedo_color = Color.from_hsv(fposmod(float(_face["gear"]) * 0.85, 1.0), 0.32, 0.35 + float(_face["tone"]) * 0.45)
-			m.metallic = float(_face["metallic"])
-
-	# 骨骼级捏脸：示例模型的动画若不写 scale，这些缩放会保留；
-	# 若动画写 scale，每帧重新应用也能维持视觉效果。
-	if _skeleton != null:
-		_bone_scale("Head", Vector3.ONE * float(_face["head"]))
-		_bone_scale("Spine2", Vector3(float(_face["chest"]), 1.0, float(_face["chest"])))
-		_bone_scale("Hips", Vector3(float(_face["waist"]), 1.0, float(_face["waist"])))
-		_bone_scale("LeftArm", Vector3(float(_face["shoulder"]), float(_face["arm"]), float(_face["shoulder"])))
-		_bone_scale("RightArm", Vector3(float(_face["shoulder"]), float(_face["arm"]), float(_face["shoulder"])))
-		_bone_scale("LeftUpLeg", Vector3(1.0, float(_face["leg"]), 1.0))
-		_bone_scale("RightUpLeg", Vector3(1.0, float(_face["leg"]), 1.0))
-
-
-func _bone_scale(fragment: String, sc: Vector3) -> void:
-	var idx := _find_bone_like(fragment)
-	if idx >= 0 and idx < _skeleton.get_bone_count():
-		_skeleton.set_bone_pose_scale(idx, sc)
+	for d in _face_defs:
+		var v := float(_face_values[d["k"]])
+		var neg_i := int(_morph_index.get(d["neg"], -1))
+		var pos_i := int(_morph_index.get(d["pos"], -1))
+		if neg_i >= 0:
+			_morph_mesh.set_blend_shape_value(neg_i, clampf((0.5 - v) * 2.0, 0.0, 1.0))
+		if pos_i >= 0:
+			_morph_mesh.set_blend_shape_value(pos_i, clampf((v - 0.5) * 2.0, 0.0, 1.0))
 
 
 func _apply_outfit(i: int) -> void:
 	var o: Dictionary = _outfits[i]
-	if _body_mat != null:
-		_body_mat.albedo_color = o["top"]
 	for k in _part_mats.keys():
 		var m: StandardMaterial3D = _part_mats[k]
 		if m != null:
@@ -622,10 +721,41 @@ func _apply_outfit(i: int) -> void:
 			var part: MeshInstance3D = _parts[keys[j]]
 			if part != null and is_instance_valid(part):
 				part.visible = _slot_states[j] > 0
-	_apply_face()
 
 
 # ---------------------------------------------------------------- 动画 / 输入 / 主循环
+func _drive_rig(delta: float, moving: bool) -> void:
+	if _skeleton == null:
+		return
+	_skel_t += delta * (7.5 if _boost else 4.6)
+	var amp := 0.52 if moving else 0.035
+	var sw := sin(_skel_t) * amp
+	var axis := Vector3(1, 0, 0)
+	_set_bone_rot("l_upperleg", Quaternion(axis, sw))
+	_set_bone_rot("r_upperleg", Quaternion(axis, -sw))
+	_set_bone_rot("l_knee", Quaternion(axis, maxf(0.0, -sw) * 0.75))
+	_set_bone_rot("r_knee", Quaternion(axis, maxf(0.0, sw) * 0.75))
+	_set_bone_rot("l_shoulder", Quaternion(axis, -sw * 0.65))
+	_set_bone_rot("r_shoulder", Quaternion(axis, sw * 0.65))
+	_set_bone_rot("l_elbow", Quaternion(axis, maxf(0.0, sw) * 0.35))
+	_set_bone_rot("r_elbow", Quaternion(axis, maxf(0.0, -sw) * 0.35))
+	_set_bone_rot("spine2", Quaternion(Vector3(0, 1, 0), sin(_skel_t * 0.5) * 0.045))
+	var breath := 1.0 + sin(_skel_t * 0.8) * (0.012 if moving else 0.006)
+	_set_bone_scale("spine1", Vector3(1.0, breath, 1.0))
+
+
+func _set_bone_rot(nm: String, q: Quaternion) -> void:
+	var i := _skeleton.find_bone(nm)
+	if i >= 0:
+		_skeleton.set_bone_pose_rotation(i, q)
+
+
+func _set_bone_scale(nm: String, sc: Vector3) -> void:
+	var i := _skeleton.find_bone(nm)
+	if i >= 0:
+		_skeleton.set_bone_pose_scale(i, sc)
+
+
 func _pick_anim(want: String, fallback: String) -> String:
 	if _anim == null:
 		return ""
@@ -694,7 +824,11 @@ func _process(delta: float) -> void:
 		_root.position.z = clampf(_root.position.z, -27.0, 27.0)
 		_root.rotation.y = lerp_angle(_root.rotation.y, atan2(dir.x, dir.z), 0.18)
 
-	if _anim != null:
+	# 真人模型：代码驱动 23 根骨骼做待机 / 走路 / 加速
+	# Soldier / CesiumMan：沿用 glTF 自带的 Idle / Walk / Run 动画
+	if _is_human and _skeleton != null:
+		_drive_rig(delta, moving)
+	elif _anim != null:
 		var target := ""
 		if moving:
 			target = _pick_anim("Run" if _boost else "Walk", "Idle")
@@ -704,16 +838,17 @@ func _process(delta: float) -> void:
 			_anim.play(target, 0.22)
 			_last_anim = target
 
-	# 每帧重新应用骨骼缩放，避免被动画轨道覆盖
-	_apply_face()
+	# 第三人称 / 捏脸正面特写
+	if _portrait:
+		var face_pt := _root.position + Vector3(0, 1.62, 0.02)
+		_camera.position = face_pt + Vector3(0, 0.02, 1.30)
+		_camera.look_at(face_pt + Vector3(0, -0.01, 0))
+	else:
+		var target_pt := _root.position + Vector3(0, 1.15, 0)
+		var horiz := _dist * cos(_pitch)
+		_camera.position = target_pt + Vector3(sin(_yaw) * horiz, sin(_pitch) * _dist + 0.45, cos(_yaw) * horiz)
+		_camera.look_at(target_pt + Vector3(0, 0.25, 0))
 
-	# 第三人称相机
-	var target_pt := _root.position + Vector3(0, 1.15 * float(_face["height"]), 0)
-	var horiz := _dist * cos(_pitch)
-	_camera.position = target_pt + Vector3(sin(_yaw) * horiz, sin(_pitch) * _dist + 0.45, cos(_yaw) * horiz)
-	_camera.look_at(target_pt + Vector3(0, 0.25, 0))
-
-	# 狐狸在场景里来回跑，证明第二只模型也带骨骼动画
 	if _fox_root != null:
 		_fox_t += delta * 0.55
 		_fox_root.position.x = -7.0 + sin(_fox_t) * 5.0

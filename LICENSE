@@ -24,6 +24,12 @@ SOFTWARE.
 
 ## 随包资产（不适用上面的 MIT，各自按原许可）
 
+- **`assets/models/HumanRealistic.glb` / `tools/makehuman_data/`：CC0 1.0 Universal**
+  主角色人体网格与全部 shape targets 来自 MakeHuman Community，
+  资产于 2020-09 显式以 CC0 释出（原始版权 Data Collection AB、
+  Joel Palmius、Jonas Hauquier、Manuel Bastioni）。可商用、可修改、无需署名。
+  `tools/build_human_glb.py` 为本仓库原创的生成器，不复制 MakeHuman 程序代码。
+  程序化皮肤贴图与 `human_meta.json` 同样随本仓库 MIT/CC0 释出。
 - `assets/fonts/ui_zh.ttf`：从 Droid Sans Fallback 提取的 UI 用字子集，
   Apache License 2.0。
 - `assets/models/Soldier.glb`：来自 three.js examples（原 Mixamo「Vanguard」），
