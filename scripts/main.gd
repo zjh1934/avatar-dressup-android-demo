@@ -31,7 +31,7 @@ var _body_mat: StandardMaterial3D
 var _hair_mat: StandardMaterial3D
 var _iris_mat: StandardMaterial3D
 var _blush_mat: StandardMaterial3D
-var _fill: OmniLight3D
+var _fill: DirectionalLight3D
 
 var _morph_mesh: MeshInstance3D
 var _morph_index := {}
@@ -278,12 +278,13 @@ func _build_world() -> void:
 	_camera.current = true
 	add_child(_camera)
 
-	# 正面补光：跟随相机，避免人物在夕阳逆光里变成黑剪影
-	_fill = OmniLight3D.new()
+	# 正面补光：从相机侧打一盏不投影的冷色方向光，避免人物在夕阳逆光里变黑剪影。
+	# 用静态方向光而非跟随相机的点光：headless dummy 渲染器下移动光源会刷无效 mesh 警告。
+	_fill = DirectionalLight3D.new()
 	_fill.light_color = Color8(210, 226, 245)
-	_fill.light_energy = 1.6
-	_fill.omni_range = 14.0
+	_fill.light_energy = 0.95
 	_fill.shadow_enabled = false
+	_fill.rotation_degrees = Vector3(-18, -150, 0)
 	add_child(_fill)
 
 
@@ -1346,9 +1347,6 @@ func _process(delta: float) -> void:
 		var horiz := _dist * cos(_pitch)
 		_camera.position = target_pt + Vector3(sin(_yaw) * horiz, sin(_pitch) * _dist + 0.45, cos(_yaw) * horiz)
 		_camera.look_at(target_pt + Vector3(0, 0.25, 0))
-
-	if _fill != null:
-		_fill.position = _camera.position
 
 	if _fox_root != null:
 		_fox_t += delta * 0.55
