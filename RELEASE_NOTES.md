@@ -2,7 +2,7 @@
 
 **直接下载（直链永久不变）**：[avatar-dressup-demo.apk](https://github.com/zjh1934/avatar-dressup-android-demo/releases/download/v0.1.0/avatar-dressup-demo.apk)
 
-装到安卓 7.0+ / arm64 手机即可运行，自动横屏，无需联网、无需登录、无需 Google Play。
+装到 arm64 安卓手机即可运行（模板 minSdk 21，建议 7.0+ 中端机验收），自动横屏，无需联网、无需登录、无需 Google Play。
 
 ### 这一版改了什么
 
@@ -23,7 +23,7 @@
 | 包名 | `com.yuanbao.avatardressup`（固定） |
 | 签名 | 仓库内 `android/debug.keystore`，SHA-256 由 CI 强制校验 |
 | versionName / versionCode | `0.2.0` / `1` |
-| minSdk / targetSdk | 24 / 35 |
+| minSdk / targetSdk | 由 Godot 4.3 模板决定（21 / 34，aapt 实测） |
 | 架构 | arm64-v8a |
 | 屏幕 | landscape（横屏） |
 | 引擎 | Godot 4.3 · gl_compatibility |

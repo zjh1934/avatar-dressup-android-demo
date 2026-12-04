@@ -85,17 +85,11 @@ jobs:
           grep -n 'package/unique_name' export_presets.cfg
 
       - name: 导入资源 / 校验 GDScript 与模型
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
           "$GODOT_BIN" --headless --path . --editor --quit 2>&1 | tee import.log || true
           echo "----- Godot 导入日志摘要 -----"
           tail -n 120 import.log
-          tail -n 120 import.log > import_tail.log || true
-          # 失败也留一份日志在 commit 评论里，方便查 GDScript 编译错误
-          gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
-            -F body=@import_tail.log > /dev/null || true
           test -s assets/models/Soldier.glb
           test -s assets/models/CesiumMan.glb
           test -s assets/models/Fox.glb
@@ -107,36 +101,41 @@ jobs:
             exit 1
           fi
 
-      - name: 留存导入日志（失败时也能查）
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: godot-import-log
-          path: import.log
-          if-no-files-found: ignore
-          retention-days: 7
+      - name: 运行时冒烟测试（主场景实际跑 90 帧）
+        run: |
+          set +e
+          "$GODOT_BIN" --headless --path . --quit-after 90 2>&1 | tee runtime.log
+          RC=${PIPESTATUS[0]}
+          echo "----- 主场景运行时日志（末 80 行） -----"
+          tail -n 80 runtime.log
+          if grep -iE 'SCRIPT ERROR|Parse Error|Cannot call method|Invalid call|Nonexistent function|Invalid get index|Invalid set index|Trying to assign value' runtime.log; then
+            echo "::error::主场景 _ready/_process 运行时报错，APK 不能算能跑起来"
+            exit 1
+          fi
+          if ! grep -q 'Godot Engine v' runtime.log; then
+            echo "::error::冒烟测试没有真正启动引擎"
+            exit 1
+          fi
+          if [ "$RC" != "0" ]; then
+            echo "::error::Godot 退出码异常 RC=$RC"
+            exit 1
+          fi
+          echo "冒烟测试通过：主场景跑满 90 帧，无脚本运行时错误"
 
       - name: 导出横屏 debug APK
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set +e
           "$GODOT_BIN" --headless --path . --export-debug "Android" avatar-dressup-demo.apk 2>&1 | tee export.log
           RC=${PIPESTATUS[0]}
           echo "----- Godot 导出日志 -----"
           tail -n 120 export.log
-          tail -n 120 export.log > export_tail.log || true
-          gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
-            -F body=@export_tail.log > /dev/null || true
           if [ "$RC" != "0" ] || [ ! -s avatar-dressup-demo.apk ]; then
-            echo "::error::Godot 导出失败，日志已回传到本 commit 的评论"
+            echo "::error::Godot 导出失败，详见上方日志"
             exit 1
           fi
           ls -lh avatar-dressup-demo.apk
 
       - name: 强校验：包名 / 签名 / 横屏 / 资源都不得漂移
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set +e
           BT="$ANDROID_HOME/build-tools/35.0.0"
@@ -171,7 +170,7 @@ jobs:
           print('  has AndroidManifest.xml:', 'AndroidManifest.xml' in n)
           print('  has classes.dex:', 'classes.dex' in n)
           PY
-          } | tee verify.log
+          }
 
           [ "$ACTUAL_PKG" = "$PACKAGE_NAME" ] || { echo "::error::包名漂移"; FAIL=1; }
           [ -n "$CERT_HEX" ] && [ "$CERT_HEX" = "$KS_HEX" ] || { echo "::error::签名漂移，会导致必须卸载重装"; FAIL=1; }
@@ -185,9 +184,6 @@ jobs:
           print('  APK 结构校验:', 'OK' if ok else 'FAIL')
           sys.exit(0 if ok else 1)
           PY
-
-          gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
-            -F body=@verify.log > /dev/null || true
 
           {
             echo "### 构建校验"

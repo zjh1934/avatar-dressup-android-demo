@@ -3,7 +3,7 @@
 [![构建 APK 并发布 Release](https://github.com/zjh1934/avatar-dressup-android-demo/actions/workflows/build-apk.yml/badge.svg)](https://github.com/zjh1934/avatar-dressup-android-demo/actions/workflows/build-apk.yml)
 ![引擎](https://img.shields.io/badge/Godot-4.3-478CBF)
 ![屏幕](https://img.shields.io/badge/横屏-16%3A9-orange)
-![平台](https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-3DDC84)
+![平台](https://img.shields.io/badge/Android-arm64%20%2F%20API%2021%2B-3DDC84)
 ![许可](https://img.shields.io/badge/license-MIT-blue)
 
 **这一版换成了真正的游戏引擎和真正的 3D 人物模型**：横屏 16:9、左摇杆走动、右侧拖动转视角，角色是带 49 根骨骼和 `Idle / Walk / Run` 动画的 glTF 模型，不是用代码拼出来的几何体。
@@ -16,7 +16,7 @@
 
 [打开 Release 页](https://github.com/zjh1934/avatar-dressup-android-demo/releases/tag/v0.1.0) · [查看 CI 构建记录](https://github.com/zjh1934/avatar-dressup-android-demo/actions)
 
-手机浏览器打开直链 → 下载 → 允许「安装未知来源」→ 安装。安卓 7.0+，arm64，无联网、无登录、无 Google Play。
+手机浏览器打开直链 → 下载 → 允许「安装未知来源」→ 安装。安卓 5.0+ / arm64（建议 7.0+ 中端机验收），无联网、无登录、无 Google Play。
 
 ## 上一版的问题，这一版怎么修的
 
