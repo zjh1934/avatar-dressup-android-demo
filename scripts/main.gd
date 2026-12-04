@@ -470,8 +470,7 @@ func _build_head_props() -> void:
 
 	# 腮红 / 口红：按妆容滑条改色与浓度
 	_blush_mat = StandardMaterial3D.new()
-	_blush_mat.albedo_color = Color8(214, 108, 108, 120)
-	_blush_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_blush_mat.albedo_color = Color8(214, 108, 108, 255)
 	for sx in [-1.0, 1.0]:
 		var cheek := MeshInstance3D.new()
 		var cs := SphereMesh.new()
@@ -854,9 +853,11 @@ func _apply_look() -> void:
 	if _iris_mat != null:
 		_iris_mat.albedo_color = Color.from_hsv(fposmod(0.03 + float(_look["iris"]) * 0.12, 1.0), 0.55, 0.16 + float(_look["iris"]) * 0.30)
 	if _blush_mat != null:
-		var bc: Color = Color8(214, 96 + int(float(_look["lip"]) * 60), 96, 255)
-		bc.a = 0.35 + float(_look["blush"]) * 0.5
-		_blush_mat.albedo_color = bc
+		var b: float = float(_look["blush"])
+		_blush_mat.albedo_color = Color8(
+			150 + int(b * 90),
+			70 + int(float(_look["lip"]) * 60),
+			70 + int(b * 40), 255)
 
 	# 10 个部位：颜色 / 可见性 / 轻重装尺寸
 	for i in range(_slot_defs.size()):

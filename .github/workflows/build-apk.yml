@@ -229,12 +229,19 @@ jobs:
           z = zipfile.ZipFile('avatar-dressup-demo.apk')
           n = z.namelist()
           human = [k for k in n if 'HumanRealistic' in k]
-          cards = [k for k in n if k.startswith('assets/assets/cards/') and k.endswith(('.png', '.json'))]
+          cards = [k for k in n if k.startswith('assets/assets/cards/')]
+          stems = ['char_male', 'char_female', 'outfit_trench', 'outfit_hoodie',
+                   'outfit_field', 'outfit_leather', 'outfit_knit', 'outfit_coat']
+          card_tex = [k for k in n if k.startswith('assets/.godot/imported/')
+                      and any(s in k for s in stems) and k.endswith('.ctex')]
           world = [k for k in n if k.startswith('assets/assets/world/')]
-          print('  APK 内写实真人导入产物:', human[:6], '共', len(human), '条')
-          print('  APK 内卡面条目:', len(cards), '街区贴图条目:', len(world))
-          # 8 张卡面与 5 张贴图在仓库层与运行时已校验；APK 层只确认路径确实进入包体
-          ok = ('AndroidManifest.xml' in n) and ('classes.dex' in n) and any(k.startswith('assets/') for k in n) and len(human) > 0 and len(cards) >= 1 and len(world) >= 1
+          print('  APK 内写实真人导入产物:', human[:4], '共', len(human), '条')
+          print('  APK 内卡面文件:', len(cards), '卡面纹理(.ctex):', len(card_tex))
+          print('  APK 内街区贴图:', len(world))
+          for k in card_tex[:8]:
+              print('   ', k)
+          ok = ('AndroidManifest.xml' in n) and ('classes.dex' in n) and any(k.startswith('assets/') for k in n) \
+               and len(human) > 0 and len(cards) >= 1 and len(card_tex) >= 4 and len(world) >= 1
           print('  APK 结构校验:', 'OK' if ok else 'FAIL')
           sys.exit(0 if ok else 1)
           PY
@@ -268,12 +275,18 @@ jobs:
           python3 - <<'PY'
           import json, os, urllib.request
           parts = []
-          for p in ('import.log', 'runtime.log', 'verify.log'):
-              if os.path.exists(p):
-                  parts.append('===== ' + p + ' =====\n' + open(p, encoding='utf-8', errors='replace').read()[-14000:])
+          for p in ('import.log', 'runtime.log', 'export.log', 'verify.log'):
+              if not os.path.exists(p):
+                  continue
+              t = open(p, encoding='utf-8', errors='replace').read()
+              # headless dummy 渲染器会刷大量 benign ERROR，
+              # 同时保留头(卡片/冒烟证据)和尾(真实失败)，避免证据被刷掉
+              if len(t) > 16000:
+                  t = t[:7000] + '\n... (中间省略 %d 字符) ...\n' % (len(t) - 13000) + t[-6000:]
+              parts.append('===== ' + p + ' =====\n' + t)
           if not parts:
               print('no logs'); raise SystemExit(0)
-          body = '\n\n'.join(parts)[-55000:]
+          body = '\n\n'.join(parts)[-62000:]
           url = "https://api.github.com/repos/%s/commits/%s/comments" % (
               os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_SHA'])
           req = urllib.request.Request(url, method='POST',
