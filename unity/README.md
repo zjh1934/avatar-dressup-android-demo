@@ -58,6 +58,17 @@ unity/
 | 分包 | Addressables / Play Asset Delivery 按区域与服装包切分 |
 | 性能 | 三档画质、Adaptive Performance 应对热降频、LOD、真机 Profiler |
 
+
+## v0.6.0：贴身写实服装（与验证壳同构）
+
+用户截图里那个「红色方盒子」是把上衣做成 `BoxMesh` 扣在人体外面造成的。正式工程同样不能用几何体假装衣服：
+
+- `StreamingAssets/Atlases/atlas_<id>.png` × 8：贴在真人网格圆柱 UV 上的写实服装图，由 `tools/build_atlas.py` 用「AI 生图裁脸 + 代码画布料」生成
+- `AvatarCustomizer.ApplyCardWithAtlas()`：读卡后异步加载对应 atlas 赋给 `_BaseMap`，人物卡连脸一起换、服装卡只换衣服
+- `CardWardrobeUIController` 已改为调用这个接口
+- 接入的写实角色必须按 `tools/build_human_glb.py` 的圆柱 UV 约定展开（`u = 0.5 + atan2(z,x)/2π`，`v = 1 - y/1.75`），否则衣服会贴歪；MetaHuman / CC5 导出时需在 DCC 里重展这套 UV 或改用分区材质
+- 正式版应把 atlas 升级成独立 PBR 服装网格（共享骨架 SkinnedMeshRenderer）+ 布料物理，贴图只作为降级档
+
 ## 诚实的边界
 
 1. 这是**工程骨架**，不是双击就能跑的完整 Unity 工程：`ProjectSettings/`、`UserSettings/` 和场景文件必须在编辑器里生成，按 [SETUP.md](SETUP.md) 三步接入。

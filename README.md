@@ -1,12 +1,14 @@
-# 写实捏人换装 · I 社式数据卡版（Android）
+# 写实捏人换装 · 贴身写实服装版（Android）
 
 [![构建 APK 并发布 Release](https://github.com/zjh1934/avatar-dressup-android-demo/actions/workflows/build-apk.yml/badge.svg)](https://github.com/zjh1934/avatar-dressup-android-demo/actions/workflows/build-apk.yml)
 ![真人](https://img.shields.io/badge/写实真人-34%20morphs-478CBF)
-![数据卡](https://img.shields.io/badge/PNG%20内嵌角色数据-8%20张-orange)
-![捏脸](https://img.shields.io/badge/17%20组滑条%20%2B%207%20外观项-blue)
-![换装](https://img.shields.io/badge/10%20部位独立换装-green)
+![衣服](https://img.shields.io/badge/贴身写实服装-8%20张%20atlas-orange)
+![数据卡](https://img.shields.io/badge/PNG%20内嵌角色数据-8%20张-blue)
+![世界](https://img.shields.io/badge/写实城市贴图-生图%2B代码画-green)
 
-**上一版卡片点了没用，是做错了，不是你没点对。** 卡只是一张 JPG + 一个索引，点了只改几个小挂件颜色，人物主体根本没变；而且点击依赖 Button 信号，安卓触摸不可靠。这一版按 I 社（AI 少女 / PlayHome / 恋活）的 Chara Maker 重做：**卡 = PNG 图片 + 里面藏着的完整角色数据，点卡 = 在引擎里实时重建整个 3D 人**。
+**上一版那个红色方盒子必须认：我把上衣做成 `BoxMesh`、帽子做成 `CylinderMesh`、鞋做成 `BoxMesh` 扣在真人网格外面，人直接被盖成一个方块，加上城市全是纯色体块 —— 那确实是「我的世界」，不是换装游戏。**
+
+这一版把整条思路翻掉：**衣服不再用几何体拼，改成贴在真人网格表面的写实贴图（atlas）**，人体曲线、34 个 morph 顶点捏脸、23 骨骼蒙皮动画一个不丢，方块全部删除。世界也换成生图 + 代码画的写实街景、砖墙玻璃幕墙、柏油路面。
 
 ## 直接下载安装
 
@@ -16,111 +18,134 @@
 
 [Release 页](https://github.com/zjh1934/avatar-dressup-android-demo/releases/tag/v0.1.0) · [CI 构建记录](https://github.com/zjh1934/avatar-dressup-android-demo/actions)
 
-安卓 5.0+ / arm64（建议 7.0+ 中端机验收），无联网、无登录、无 Google Play，自动横屏。
+安卓 5.0+ / arm64，自动横屏，无联网、无登录、无 Google Play。
 
-> **只卸载这一次**：最早期 WebView 竖屏原型是 CI 临时签名，与本版固定签名不同，装过它要先卸一次；从引擎版起每次出包直接覆盖安装。
+> **只卸载这一次**：最早期 WebView 竖屏原型是 CI 临时签名，装过它要先卸一次；从引擎版起每次出包直接覆盖安装。
 
-## 这一轮修了什么
+## 这一轮到底改了什么
 
-| 你看到的问题 | 这一版 |
-|---|---|
-| 人物卡 / 服装卡点了没反应 | 点击改成**坐标直接命中**（`_card_index_at`），不再依赖 Button 信号；点下去有高亮边框、顶部 toast、状态栏文字三重反馈，CI 断言 `[CARD] activated=0` 必须出现 |
-| 点了也没变化 | 卡片不再只改小挂件：`_apply_look()` 一次重建**肤色 / 发色 / 瞳色 / 妆容 / 上衣 / 下装 / 鞋 / 材质光泽 / 10 个部位**，整个人明显换样 |
-| 卡只是一张图 | 每张 PNG 用标准 `tEXt:avatarcard` 内嵌完整角色数据（17 组 morph 权重、肤色发色瞳色、妆容、10 部位、上下装/鞋颜色、光泽）。**读卡 = 读数据重建**，不是换封面 |
-| 人物卡 / 服装卡没区别 | **人物卡**连脸型体型一起重建；**服装卡**只换 10 部位搭配、脸型保留，对应 I 社 `UserData/chara` 与 `UserData/coordinate` |
-| 人黑得像木偶、头是个球 | 加跟随相机的正面补光；发壳缩小只盖头顶，露出脸；眼球可换瞳色，加腮红；衣服主体上色 |
+| 你截图里看到的 | 根因 | 现在 |
+|---|---|---|
+| 人是个红色方盒子 | 上衣 `BoxMesh(0.62,0.66,0.34)` 扣在身上把真人盖住 | 上衣/裤子/鞋/帽子全删，改成贴在人体表面的写实 atlas |
+| 帽子是圆柱、鞋是白方块 | `CylinderMesh` / `BoxMesh` 装备 | 帽子、眼镜、披风、手套、手持由 atlas 的 UV 区域绘制 |
+| 头是个球、脸看不见 | `SphereMesh` 发壳整球盖脸 | 发壳/眼球球壳删除，脸来自 AI 生成的写实立绘，直接画进头部 UV |
+| 城市是纯色体块 | 程序化纯色 + 噪声贴图 | 写实街景天际线、红砖/玻璃幕墙立面、带骨料裂纹的柏油路、混凝土人行道 |
+| 越堆部位越像 MC | 用几何体假装衣服 | 换装 = 换贴图，永不穿模、永不方块 |
 
-### 捏人换装做扎实的部分
+### 贴身 atlas 怎么工作
 
-- **17 组双向滑条 → 34 个真实 glTF morph targets**（脸宽、脸颊、年龄感、颧骨、下颌、下巴长、鼻高、鼻宽、眼大小、嘴宽、肩宽、腰围、腿长、臀围、胸围、肌肉、腹部），按 **脸型 / 五官 / 身体** 三组分类，滑条直接调 `set_blend_shape_value` 做顶点位移
-- **7 项外观细项**：肤色、发色、瞳色、腮红、口红、眼影、材质光泽
-- **10 个部位独立换装**：发型 / 帽子 / 上衣 / 下装 / 鞋 / 手套 / 眼镜 / 饰品 / 披风 / 手持，每个「无 / 轻装 / 重装」，全部挂在共享骨架上随动画摆动
-- **Chara Maker 式操作**：随机捏人、重置为中性、保存当前角色为卡（`user://cards/my_avatar.json`，数据只留本机）
-- 打开「捏脸」自动切正面脸部特写相机，能看着脸被推拉变形
+`build_human_glb.py` 把人体按圆柱展开成 UV：
 
-右下「角色」键现在循环四个编辑页签：捏脸 → 妆容 → 部位 → 卡片。
+```
+u = 0.5 + atan2(z, x) / 2π     正面(+Z)=0.75  背面(-Z)=0.25  右侧=0.5  左侧=0/1
+v = 1 - y / 1.75               头顶=0  脚底=1
+```
 
-## I 社那套到底是什么（这次对齐了）
+`build_atlas.py` 按这个 UV 画一张 1024×1024 的「穿好衣服的人」：
 
-查证结论：I 社人物卡看起来是普通 PNG，实际在 PNG 里追加了二进制数据块（脸部滑条、骨骼偏移、肤色、瞳色、发型、服装 ID、挂点、颜色、材质光泽、插件扩展），读卡时 Unity 引擎**实时重建整个 3D 角色**；服装卡单独存搭配；卡面只是角色编辑界面里拍的游戏内截图。[citation:1][citation:9][citation:3]
+- **头部区**：AI 生成的写实人脸裁出来贴在正面（u≈0.75），侧后方是代码画的头发
+- **躯干/腿/脚**：6 种布料（斜纹 / 针织 / 皮革 / 牛仔 / 呢料）— 织纹、褶皱、颗粒、领口 V 形、门襟、纽扣、口袋、裤中缝、皮革鞋高光
+- **配件**：按 PNG 卡里的 10 个部位状态画帽子、眼镜、披风、手套、手持、吊坠
+- **全局**：按 u 做圆柱体积明暗，正面亮侧面暗
 
-捏脸细到颚骨前后/宽窄/角度、内外眼角、左右异色瞳、瞳孔高光、眼白颜色、晒痕、刘海角度；服装分部位并可独立调色、花纹、光泽、破损；引擎是 Unity（Mono + AssetBundle + `UserData` 存卡）+ 自研高精度模型 + 布料/动态骨骼。[citation:7][citation:10][citation:8][citation:6]
+运行时 `_compose_look_texture()` 读原始 PNG 字节 → 按当前卡的 10 部位状态与 7 项外观细项叠加半透明层 → `ImageTexture` 赋给人体材质。**点服装卡只换衣服、头部 UV 沿用人物卡的写实脸**，对应 I 社 `coordinate` 卡语义。
 
-**本仓库已同构的部分**：PNG 内嵌数据卡、读卡实时重建、人物卡/服装卡分离、按部位换装、共享骨架重绑定、本机存卡、`unity/` 里的 Unity 6 + URP 正式工程。
+> 用原始 PNG 字节（`FileAccess` + `Image.load_png_from_buffer`）而不是 `Texture2D.get_image()`，是因为 Android 上纹理常被压成 VRAM 格式，后者会返回 null；`include_filter` 已把 atlas 原图打进 APK。
 
-**还差得远的部分**：捏脸项数量（34 morph + 7 外观 vs 上百项）、模型精度（MakeHuman 参数化人体 vs 自研高精度模型）、服装资产量（10 个程序化部位 vs 数十 GB 社区 zipmod）、卡面与 3D 模型一一对应、布料物理。缺的是美术资产与 TA 工时，不是卡片格式——管线已经铺好，可以直接往上堆资产。完整对照表见 [assets/cards/README.md](assets/cards/README.md)。
+## 捏人换装（保留并做扎实的部分）
 
-## 「那种游戏引擎」整上了：`unity/`
+- **17 组双向滑条 → 34 个真实 glTF morph targets**（脸宽、脸颊、年龄感、颧骨、下颌、下巴长、鼻高、鼻宽、眼大小、嘴宽、肩宽、腰围、腿长、臀围、胸围、肌肉、腹部），按 **脸型 / 五官 / 身体** 分组
+- **7 项外观细项**：肤色、发色、瞳色、腮红、口红、眼影、材质光泽 —— 作用在正面脸部 UV 区
+- **10 个部位独立换装**：发型 / 帽子 / 上衣 / 下装 / 鞋 / 手套 / 眼镜 / 饰品 / 披风 / 手持，各「无 / 轻装 / 重装」，叠加层贴合人体
+- **PNG 内嵌数据卡**：每张卡是合法 PNG + `tEXt:avatarcard`（17 morph 权重、肤色发色瞳色、妆容、10 部位、上下装/鞋颜色、光泽）。人物卡连脸型重建；服装卡只换搭配
+- **Chara Maker 式操作**：随机捏人、重置为中性、保存当前角色为卡（`user://cards/`，数据只留本机）
+- 点卡有选中框 + toast + 状态栏三重反馈；打开捏脸自动切正面特写
+
+右下「角色」键循环四个编辑页签：捏脸 → 妆容 → 部位 → 卡片。
+
+## 美术资源从哪来
+
+用户点名的几条路，能通的都用上了：
+
+| 来源 | 用途 | 文件 |
+|---|---|---|
+| **AI 生图** | 写实城市黄昏街景、红砖/玻璃立面、男女写实全身立绘 | `tools/art_source/`，4 张 |
+| **代码画图** | 布料织纹/褶皱/纽扣、皮肤毛孔、柏油骨料裂纹、混凝土板缝、atlas 合成 | `tools/build_atlas.py`、`tools/build_world_art.py` |
+| **网上 CC0 资产** | 已查证可商用入口，写进正式工程接入位 | 见下 |
+
+查证结论（2026-11-05 起）：Quixel Megascans 全库约 23,000 个扫描资产在 Fab **永久免费**，Fab Standard License 允许任何引擎商用、可用于 AI 训练，含约 2,700 个建筑与 11,000 套 PBR 材质。[citation:3][citation:6][citation:9] Poly Haven 全站 CC0、有公开 API 可直接下 glTF / 1K–16K 贴图与 HDRI；Mixamo / Quaternius / The Base Mesh 提供可商用骨骼人模。[citation:4][citation:1][citation:5] **当前沙盒出站策略拦了这些站点的下载域名，所以本轮没能直接拉 3D 高模进包**，正式工程按 [unity/README.md](unity/README.md) 接入即可。
+
+## 正式引擎工程
 
 | 轨道 | 位置 | 作用 |
 |---|---|---|
 | 验证壳 | 根目录 Godot 4.3 | CI 无人值守出包，保证 Release 直链永远有能装的 APK |
 | **正式工程** | [`unity/`](unity/README.md) | **Unity 6 / 团结引擎 2.0 + URP** |
 
-`unity/` 已给出 `AvatarCardCodec`（读 PNG 内嵌数据）、`CardWardrobeUIController`（点卡重建）、`AvatarCustomizer`（BlendShape 捏脸 + 共享骨架换装 + `ApplyCard`）、`ThirdPersonAvatarController`、`BuildAndroid`、[SETUP.md](unity/SETUP.md) 三步接入说明。
+`unity/` 已给出 `AvatarCardCodec`（读 PNG 内嵌数据）、`CardWardrobeUIController`、`AvatarCustomizer.ApplyCard`（含贴身 atlas 接入）、`ThirdPersonAvatarController`、`BuildAndroid`、[SETUP.md](unity/SETUP.md) 三步接入。
 
-> **为什么直链上不是 Unity 包**：GitHub Actions 公共 runner 没有 Unity / 团结引擎 license 激活文件，跑不了无人值守 Android 构建。Unity 包在本机 `-executeMethod AvatarDressUp.Editor.BuildAndroid.Perform` 出；两边包名一致、同一把签名钥匙时可互相覆盖安装。
-
-## 场景
-
-黄昏城市街区：柏油主路、车道线、斑马线、人行道、12 栋玻璃幕墙/砖墙建筑、发光商铺、16 根路灯、5 辆车、天际线背景板、暖雾。**仍是贴图 + 体块，不是 Quixel 扫描级**，达不到 GTA 画质；`assets/world/README.md` 写了替换位。
+> **为什么直链上不是 Unity 包**：GitHub Actions 公共 runner 没有 Unity / 团结引擎 license 激活文件，无人值守跑不了 Android 构建。Unity 包按 SETUP.md 在本机出；包名一致、同一把签名钥匙时可互相覆盖安装。
 
 ## 「能跑起来」的证据
 
 CI 每次都做：
 
-1. `tools/build_cards.py --verify`：纯 stdlib 遍历 PNG chunk，确认 8 张卡的 `tEXt` 数据都能还原（17 morph / 10 部位）
-2. Godot headless 导入校验：真人网格 13,380 顶点 / 34 morph / 23 骨骼
-3. **运行时冒烟**：主场景实际跑 90 帧，断言 `[SMOKE] _ready ok ... morphs=34`、`set_blend_shape_value called OK`、`[CARDS] loaded=8`、`[CARD] id=char_male`、`[CARD] activated=0`（点卡真的触发重建）
-4. 导出 APK → `aapt` 校验包名 `com.yuanbao.avatardressup`、`apksigner` 比对证书 SHA-256 与仓库 keystore、卡面与街区资源确实进包
-5. 重建同名 `v0.1.0` Release，直链不变
+1. `tools/build_cards.py --verify`：纯 stdlib 遍历 PNG chunk，确认 8 张卡的内嵌数据都能还原
+2. 8 张贴身 atlas 的 PNG 头校验（1024×1024、RGB）+ 人体 UV 约定一致性检查
+3. Godot headless 导入校验：真人网格 13,380 顶点 / 34 morph / 23 骨骼
+4. **运行时冒烟**：主场景跑 90 帧，断言 `morphs=34`、`set_blend_shape_value called OK`、`[CARDS] loaded=8`、`[CARD] id=char_male`、`[CARD] activated=0`、**`[ATLAS] compose ok`**（贴身服装真的合成成功，方块人没回来）
+5. 导出 APK → `aapt` 校验包名 `com.yuanbao.avatardressup`、`apksigner` 比对证书 SHA-256、卡面纹理 `.ctex`、8 张 atlas 原图、街区贴图都进包
+6. 重建同名 `v0.1.0` Release，直链不变
 
 ## 目录
 
 ```
 .
-├── project.godot / export_presets.cfg / android/debug.keystore
 ├── assets/
-│   ├── models/          # HumanRealistic.glb（34 morph）+ 示例模型 + CC0 源数据
-│   ├── cards/           # ★ 8 张 PNG 数据卡 + cards.json 明文镜像 + README
-│   ├── world/           # 城市街区贴图
+│   ├── models/          # HumanRealistic.glb（34 morph / 23 骨骼）+ 元数据
+│   ├── art/             # ★ 8 张贴身写实服装 atlas + 预览图
+│   ├── cards/           # 8 张 PNG 数据卡 + cards.json 明文镜像
+│   ├── world/           # ★ 写实街景 / 红砖 / 玻璃幕墙 / 柏油 / 人行道
 │   └── fonts/ui_zh.ttf
 ├── tools/
-│   ├── build_cards.py   # ★ 生成 / 校验 PNG 内嵌角色数据
-│   ├── card_source/     # 卡面底图（不进 APK）
-│   └── build_human_glb.py
-├── scripts/main.gd      # 街区、真人、卡片数据、捏脸、10 部位、UI、正面补光
-├── unity/               # ★ Unity 6 / 团结引擎 2.0 + URP 正式工程
+│   ├── build_human_glb.py   # 人体 GLB + 圆柱 UV
+│   ├── build_atlas.py       # ★ 生图裁脸 + 代码画布料 → 8 张 atlas
+│   ├── build_world_art.py   # ★ 生图 + 代码画 → 5 张世界贴图
+│   ├── build_cards.py       # PNG 内嵌角色数据卡生成/校验
+│   ├── art_source/          # AI 生图原始素材（不进 APK）
+│   └── card_source/         # 卡面底图（不进 APK）
+├── scripts/main.gd      # 街区、真人、卡片、捏脸、10 部位、atlas 合成、UI
+├── unity/               # Unity 6 / 团结引擎 2.0 + URP 正式工程
 └── .github/workflows/build-apk.yml
 ```
 
 ## 验收口径
 
-- 覆盖安装不提示签名冲突、不用卸载
-- 进游戏自动横屏
-- **底部点任意一张卡，人物立刻换样**（衣服颜色、发型、装备、脸型），有 toast 和状态栏反馈
-- 点人物卡脸型变、点服装卡脸型不变
-- 捏脸滑条拖动时脸真的变形，走动四肢摆动
+- 覆盖安装不提示签名冲突、不用卸载；进游戏自动横屏
+- **画面里是穿衣服的真人，不再是方块**；城市是写实街景与立面
+- 底部点任意一张卡，衣服/配色/配件立刻换样，有 toast 和状态栏反馈
+- 点人物卡连脸一起换、点服装卡脸不变
+- 捏脸滑条拖动时脸真的变形，走动四肢摆动；10 部位按钮切无/轻/重有变化
 - 中端安卓连玩 15 分钟 FPS ≥ 24、机身不烫到握不住
 
 ## 诚实的边界
 
-1. **不是 I 社画质**：卡面是 AI 概念立绘，3D 是 MakeHuman 参数化真人（解剖比例正确，无扫描毛孔皱纹），街区是体块贴图。格式与重建管线对齐了，资产量差几个数量级。
-2. **卡面与 3D 模型尚未一一对应**，第二张人物卡共用同一套真人网格换参数，不是卡面上那位角色。
+1. **仍不是 I 社 / GTA 画质**：人体是 MakeHuman 参数化网格（13,380 顶点，比例正确但无扫描毛孔皱纹），衣服是贴图而非独立布料网格，没有布料物理。捏脸项 34 morph + 7 外观 vs I 社上百项，服装资产量差几个数量级。
+2. **卡面与 3D 人还没一一对应**：人物卡的立绘与 atlas 的脸同源（同一张生成图裁的），但 3D 身形仍共用一套网格。
 3. `unity/` 的 C# 未在 Unity 内编译验证；沙盒无 Unity，个别版本 API 名称差异按编译器提示微调。
-4. **没在真机上跑过**：CI 证明引擎启动、跑帧、卡片数据读出并触发重建、资源进包、签名可覆盖；帧率与温度请用中端机实测。CI 的 headless 无渲染器模式下会刷 `ERROR: Parameter "m" is null` 这类引擎级噪声（上一版也有），不是 GDScript 错误，真机 GPU 渲染不出现。
+4. **没在真机上跑过**：CI 证明引擎启动、跑帧、卡片数据读出重建、atlas 合成、签名可覆盖；帧率与温度请用中端机实测。CI 的 headless 无渲染器模式会刷 `ERROR: Parameter "m" is null` 这类引擎级噪声（前几版也有），不是脚本错误。
 5. 本期不含无缝大世界流式加载、昼夜天气、NPC、联机、物理布料、内购、账号云存档、iOS 包。
 
 ## 路线图
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
-| M1+++ | 城市街区 + PNG 卡片栏 + Unity 工程骨架 | ✅ |
-| M1++++ | **PNG 内嵌数据卡、读卡重建、17 组捏脸 + 7 外观项、10 部位换装、点卡反馈** | ✅ 本仓库 |
-| M2 | MetaHuman / CC5 按卡一一对应、上百项捏脸（眼角/瞳高光/晒痕/刘海）、Quixel 扫描街区、20+ 套服装、妆容贴图、布料物理、ASTC/LOD/分包 | ⬜ |
+| M1++++ | PNG 内嵌数据卡、读卡重建、17 组捏脸 + 7 外观项、10 部位换装 | ✅ |
+| **M1+++++** | **删除方块装备；贴身写实 atlas；写实城市贴图；生图与代码画图管线** | ✅ 本仓库 |
+| M2 | MetaHuman / CC5 高模按卡一一对应、上百项捏脸、独立共享骨架服装网格、妆容贴图、布料物理、Fab Megascans 扫描街区、三档画质 / ASTC / LOD / 分包 | ⬜ |
 | M3 | 软著 / APP 备案 / 隐私合规 / TapTap / Google Play API 36 + AAB | ⬜ |
 | M4 | 版号与商业化 | ⬜ |
 
 ## 许可
 
-工程代码 MIT，见 [LICENSE](LICENSE)。主角色 **MakeHuman Community CC0 1.0**；卡面为 AI 生成仅作演示、不单独转售；其余来源见 [assets/models/README.md](assets/models/README.md) 与各目录 README。
+工程代码 MIT，见 [LICENSE](LICENSE)。主角色 MakeHuman Community CC0 1.0；AI 生成素材仅作原型演示、不单独转售；其余来源见各目录 README。

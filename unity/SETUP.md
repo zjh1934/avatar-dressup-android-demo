@@ -28,6 +28,7 @@ Unity Hub → New Project → 选 **3D (URP)** 模板 → 名字 `AvatarDressUp`
    - 卡面在 `Assets/StreamingAssets/Cards/*.png`，每张 PNG 的 `tEXt:avatarcard` 里内嵌完整角色数据（17 组 morph 权重、肤色发色瞳色、妆容、10 个部位、上下装/鞋颜色、光泽）；
    - 点**人物卡** = 连脸型一起重建；点**服装卡** = 只换搭配、脸型保留；
    - 若 PNG 元数据读取失败，`AvatarCardCodec` 会自动回退读同目录 `cards.json`。
+   - `Assets/StreamingAssets/Atlases/atlas_<id>.png` 是贴身写实服装贴图，`ApplyCardWithAtlas()` 读卡后异步赋给人体材质；角色须按圆柱 UV 展开（见 `assets/art/README.md`）。
 7. **横屏**：Canvas Scaler 设 `Scale With Screen Size`，参考分辨率 **1280×720**。
 
 点 Play：左半屏拖动走动、右半屏拖动转视角、底部点卡**整个人换样**、捏脸滑条驱动 morph（不是整体缩放）。Console 里应看到 `[CARDS] loaded=8` 与 `[CARD] activated=0 ...`。
@@ -39,7 +40,7 @@ Edit → Project Settings → Player → Android：
 | 项 | 值 |
 |---|---|
 | Package Name | `com.yuanbao.avatardressup`（**不许改**） |
-| Version | `0.5.0`，Bundle Version Code `5` |
+| Version | `0.6.0`，Bundle Version Code `6` |
 | Minimum API | Android 7.0 (24) |
 | Target API | 35（Google Play 2026 起新包要求 API 36，出海外前核对当年规则） |
 | Default Orientation | **Landscape Left** |

@@ -360,129 +360,12 @@ func _build_character(path: String) -> void:
 
 
 func _build_attachments() -> void:
-	if _skeleton == null:
-		return
-	# 10 个独立部位，全部挂在共享骨架上，随骨骼动画摆动
-	for d in _slot_defs:
-		var idx := _find_bone_any([String(d["bone"])])
-		if idx < 0:
-			continue
-		var ba := BoneAttachment3D.new()
-		_skeleton.add_child(ba)
-		ba.bone_idx = idx
-
-		var part := MeshInstance3D.new()
-		var shape := String(d["shape"])
-		if shape == "sphere":
-			var sm := SphereMesh.new()
-			sm.radius = 0.5
-			sm.height = 1.0
-			part.mesh = sm
-		elif shape == "cylinder":
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0.5
-			cm.bottom_radius = 0.5
-			cm.height = 1.0
-			part.mesh = cm
-		else:
-			var bm := BoxMesh.new()
-			bm.size = Vector3.ONE
-			part.mesh = bm
-		part.scale = d["size"]
-		part.position = d["off"]
-
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color8(120, 130, 140)
-		mat.metallic = 0.2
-		mat.roughness = 0.7
-		part.material_override = mat
-		ba.add_child(part)
-		_parts[String(d["k"])] = part
-		_part_mats[String(d["k"])] = mat
-
-		# 鞋 / 手套这类成对部位，在镜像骨骼上再挂一份
-		if String(d["k"]) == "shoes" or String(d["k"]) == "gloves":
-			var mirror_bone := "r_foot" if String(d["k"]) == "shoes" else "r_hand"
-			var mi := _find_bone_any([mirror_bone])
-			if mi >= 0:
-				var ba2 := BoneAttachment3D.new()
-				_skeleton.add_child(ba2)
-				ba2.bone_idx = mi
-				var part2 := MeshInstance3D.new()
-				part2.mesh = part.mesh
-				part2.scale = d["size"]
-				part2.position = d["off"]
-				part2.material_override = mat
-				ba2.add_child(part2)
-				_parts[String(d["k"]) + "_r"] = part2
-
+	# v0.6.0 起停用：所有部位/头部配件改由贴身 atlas 贴图表现。
+	pass
 
 func _build_head_props() -> void:
-	if _skeleton == null:
-		return
-	var idx := _find_bone_any(["head", "Head", "mixamorig:Head"])
-	if idx < 0:
-		return
-	var ba := BoneAttachment3D.new()
-	_skeleton.add_child(ba)
-	ba.bone_idx = idx
-
-	# 发壳：只盖头顶，不再是个整球把脸糊住
-	_hair_mat = StandardMaterial3D.new()
-	_hair_mat.albedo_color = Color8(42, 32, 28)
-	_hair_mat.roughness = 0.9
-	var hair := MeshInstance3D.new()
-	var hs := SphereMesh.new()
-	hs.radius = 0.5
-	hs.height = 1.0
-	hair.mesh = hs
-	hair.scale = Vector3(0.235, 0.115, 0.245)
-	hair.position = Vector3(0, 0.115, -0.020)
-	hair.material_override = _hair_mat
-	ba.add_child(hair)
-
-	# 眼白 + 可换瞳色
-	var white := StandardMaterial3D.new()
-	white.albedo_color = Color8(238, 236, 230)
-	white.roughness = 0.35
-	_iris_mat = StandardMaterial3D.new()
-	_iris_mat.albedo_color = Color8(58, 40, 30)
-	_iris_mat.roughness = 0.30
-	for sx in [-1.0, 1.0]:
-		var ox := float(sx) * 0.033
-		var eye := MeshInstance3D.new()
-		var es := SphereMesh.new()
-		es.radius = 0.5
-		es.height = 1.0
-		eye.mesh = es
-		eye.scale = Vector3(0.028, 0.020, 0.020)
-		eye.position = Vector3(ox, 0.034, 0.113)
-		eye.material_override = white
-		ba.add_child(eye)
-		var pupil := MeshInstance3D.new()
-		var ps := SphereMesh.new()
-		ps.radius = 0.5
-		ps.height = 1.0
-		pupil.mesh = ps
-		pupil.scale = Vector3(0.012, 0.012, 0.010)
-		pupil.position = Vector3(ox, 0.034, 0.128)
-		pupil.material_override = _iris_mat
-		ba.add_child(pupil)
-
-	# 腮红 / 口红：按妆容滑条改色与浓度
-	_blush_mat = StandardMaterial3D.new()
-	_blush_mat.albedo_color = Color8(214, 108, 108, 255)
-	for sx in [-1.0, 1.0]:
-		var cheek := MeshInstance3D.new()
-		var cs := SphereMesh.new()
-		cs.radius = 0.5
-		cs.height = 1.0
-		cheek.mesh = cs
-		cheek.scale = Vector3(0.055, 0.030, 0.012)
-		cheek.position = Vector3(float(sx) * 0.072, -0.012, 0.098)
-		cheek.material_override = _blush_mat
-		ba.add_child(cheek)
-
+	# v0.6.0 起停用：所有部位/头部配件改由贴身 atlas 贴图表现。
+	pass
 
 func _find_bone_any(candidates: Array) -> int:
 	if _skeleton == null:
@@ -763,6 +646,9 @@ func _activate_card(i: int) -> void:
 	var c: Dictionary = _cards[i]
 	_active_card = i
 	var is_char: bool = String(c.get("kind", "")) == "character"
+	_atlas_id = String(c.get("id", "char_male"))
+	if is_char:
+		_face_atlas_id = _atlas_id
 
 	# 人物卡：连脸型一起重建；服装卡：只换搭配，保留当前捏脸
 	if is_char:
@@ -834,62 +720,117 @@ func _refresh_status() -> void:
 	for s in _slot_states:
 		if int(s) > 0:
 			on += 1
-	_status.text = "当前：%s  ·  %s  ·  %d/10 部位着装  ·  34 morph 顶点捏脸" % [
+	_status.text = "当前：%s  ·  %s  ·  %d/10 部位着装  ·  34 morph 顶点捏脸  ·  贴身写实服装" % [
 		_card_char_name, _card_outfit_name, on]
 
 
 # ---------------------------------------------------------------- 完整外观重建
+# 当前激活的服装/人物卡 id 决定基础 atlas；人物卡 id 决定脸部贴图，
+# 这样点服装卡只换衣服、脸型和长相保留（I 社 coordinate 卡语义）。
+var _atlas_id := "char_male"
+var _face_atlas_id := "char_male"
+
+
+func _load_atlas_image(id: String) -> Image:
+	# 直接读原始 PNG 字节，不走 Texture2D.get_image()。
+	# 原因：Android 上纹理常被压成 VRAM 格式，get_image() 会返回 null；
+	# 而 include_filter 已把 assets/art/*.png 原文件打进 APK，这里永远拿得到 CPU 图。
+	var path: String = "res://assets/art/atlas_" + id + ".png"
+	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(path)
+	if bytes.is_empty():
+		return null
+	var im := Image.new()
+	if im.load_png_from_buffer(bytes) != OK:
+		return null
+	if im.get_format() != Image.FORMAT_RGBA8:
+		im.convert(Image.FORMAT_RGBA8)
+	return im
+
+
+func _compose_look_texture() -> Texture2D:
+	var img: Image = _load_atlas_image(_atlas_id)
+	if img == null:
+		push_warning("atlas 缺失或不可解: " + _atlas_id)
+		return load("res://assets/art/atlas_" + _atlas_id + ".png") as Texture2D
+
+	# 服装卡：头部 UV 区沿用当前人物卡的写实脸，只换衣服
+	if _atlas_id != _face_atlas_id:
+		var fi: Image = _load_atlas_image(_face_atlas_id)
+		if fi != null:
+			img.blit_rect(fi, Rect2i(0, 0, 1024, 168), Vector2i(0, 0))
+
+	var layer: Image = Image.create_empty(1024, 1024, false, Image.FORMAT_RGBA8)
+	layer.fill(Color(0, 0, 0, 0))
+
+	# 10 个部位：按当前卡颜色，在贴身 UV 上叠加半透明色层（贴合人体曲线，不是几何体）
+	var keys: Array = ["hair", "hat", "top", "bottom", "shoes", "gloves", "glasses", "acc", "cape", "prop"]
+	var rr: Array = [
+		Rect2i(0, 0, 1024, 62), Rect2i(628, 8, 272, 88),
+		Rect2i(0, 165, 1024, 286), Rect2i(0, 451, 1024, 499),
+		Rect2i(0, 950, 1024, 74), Rect2i(468, 318, 116, 56),
+		Rect2i(716, 62, 108, 38), Rect2i(758, 194, 22, 28),
+		Rect2i(88, 178, 344, 440), Rect2i(498, 330, 18, 310)
+	]
+	var tc: Color = _look["top"]
+	var bc: Color = _look["bottom"]
+	var sc: Color = _look["shoes"]
+	var cc: Array = [
+		Color8(28, 22, 20), tc, tc, bc, sc, tc,
+		Color8(22, 24, 30), Color8(198, 166, 98), bc, sc
+	]
+	for i in range(keys.size()):
+		var slot_i: int = -1
+		for j in range(_slot_defs.size()):
+			if String(_slot_defs[j]["k"]) == String(keys[i]):
+				slot_i = j
+				break
+		if slot_i < 0:
+			continue
+		var st: int = int(_slot_states[slot_i])
+		if st <= 0:
+			continue
+		var c: Color = cc[i]
+		c.a = 0.14 * float(st)
+		var r: Rect2i = rr[i]
+		layer.fill_rect(r, c)
+	# 手套镜像到左手侧
+	for j in range(_slot_defs.size()):
+		if String(_slot_defs[j]["k"]) == "gloves":
+			var gs: int = int(_slot_states[j])
+			if gs > 0:
+				var c2: Color = tc
+				c2.a = 0.14 * float(gs)
+				layer.fill_rect(Rect2i(960, 318, 64, 56), c2)
+
+	# 7 项外观细项：肤色 / 发色 / 腮红 / 口红 / 眼影作用在正面脸部 UV 区
+	var sk: float = float(_look["skin"])
+	layer.fill_rect(Rect2i(711, 12, 114, 146), Color(0.94 + sk * 0.10, 0.76 + sk * 0.08, 0.66 + sk * 0.06, 0.16))
+	var hv: float = float(_look["hair"])
+	layer.fill_rect(Rect2i(711, 0, 114, 34), Color(0.10 + hv * 0.14, 0.07 + hv * 0.10, 0.05 + hv * 0.08, 0.30))
+	var bl: float = float(_look["blush"])
+	layer.fill_rect(Rect2i(724, 92, 30, 18), Color(0.86, 0.42, 0.42, 0.18 + bl * 0.30))
+	layer.fill_rect(Rect2i(782, 92, 30, 18), Color(0.86, 0.42, 0.42, 0.18 + bl * 0.30))
+	var lp: float = float(_look["lip"])
+	layer.fill_rect(Rect2i(752, 118, 32, 10), Color(0.82, 0.34 + lp * 0.12, 0.36, 0.22 + lp * 0.34))
+	var sh: float = float(_look["shadow"])
+	layer.fill_rect(Rect2i(722, 66, 92, 16), Color(0.30, 0.24, 0.34, 0.10 + sh * 0.28))
+
+	img.blend_rect(layer, Rect2i(0, 0, 1024, 1024), Vector2i(0, 0))
+	var tex: ImageTexture = ImageTexture.create_from_image(img)
+	if tex != null:
+		print("[ATLAS] compose ok id=%s face=%s slots=%d" % [_atlas_id, _face_atlas_id, _slot_states.size()])
+	return tex
+
+
 func _apply_look() -> void:
 	if _body_mat != null:
-		# 肤色：保留皮肤贴图细节，只做暖/冷与明暗偏移
-		var s: float = float(_look["skin"])
-		_body_mat.albedo_color = Color(0.72 + s * 0.5, 0.66 + s * 0.44, 0.60 + s * 0.40, 1.0)
-		_body_mat.roughness = clampf(0.92 - float(_look["gloss"]) * 0.5, 0.15, 1.0)
-		_body_mat.metallic = float(_look["gloss"]) * 0.22
-
-	# 头发 / 瞳色 / 脸妆
-	if _hair_mat != null:
-		var h: float = float(_look["hair"])
-		_hair_mat.albedo_color = Color.from_hsv(fposmod(0.06 + h * 0.10, 1.0), 0.42, 0.10 + h * 0.32)
-	if _iris_mat != null:
-		_iris_mat.albedo_color = Color.from_hsv(fposmod(0.03 + float(_look["iris"]) * 0.12, 1.0), 0.55, 0.16 + float(_look["iris"]) * 0.30)
-	if _blush_mat != null:
-		var b: float = float(_look["blush"])
-		_blush_mat.albedo_color = Color8(
-			150 + int(b * 90),
-			70 + int(float(_look["lip"]) * 60),
-			70 + int(b * 40), 255)
-
-	# 10 个部位：颜色 / 可见性 / 轻重装尺寸
-	for i in range(_slot_defs.size()):
-		var d: Dictionary = _slot_defs[i]
-		var k: String = String(d["k"])
-		if not _parts.has(k):
-			continue
-		var part: MeshInstance3D = _parts[k] as MeshInstance3D
-		if part == null or not is_instance_valid(part):
-			continue
-		var st: int = int(_slot_states[i]) if i < _slot_states.size() else 0
-		part.visible = st > 0
-		var boost: float = 1.25 if st == 2 else 1.0
-		part.scale = (d["size"]) * boost
-		var m: StandardMaterial3D = _part_mats[k] as StandardMaterial3D
-		if m != null:
-			var col: Color = _look["top"]
-			var ck: String = String(d["col"])
-			if ck == "bottom": col = _look["bottom"]
-			elif ck == "shoes": col = _look["shoes"]
-			elif ck == "hair" and _hair_mat != null: col = _hair_mat.albedo_color
-			m.albedo_color = col
-			m.roughness = clampf(0.95 - float(_look["gloss"]) * 0.65, 0.12, 1.0)
-			m.metallic = float(_look["gloss"]) * 0.3
-		# 左脚/左手之外的镜像件跟随同一状态
-		var mk: String = k + "_r"
-		if _parts.has(mk):
-			var mp: MeshInstance3D = _parts[mk] as MeshInstance3D
-			if mp != null and is_instance_valid(mp):
-				mp.visible = part.visible
-				mp.scale = part.scale
+		var tex: Texture2D = _compose_look_texture()
+		if tex != null:
+			_body_mat.albedo_texture = tex
+		# 颜色全部由 atlas 承担，不再整体染色（否则会把写实衣服洗成一片色）
+		_body_mat.albedo_color = Color(1, 1, 1, 1)
+		_body_mat.roughness = clampf(0.94 - float(_look["gloss"]) * 0.55, 0.18, 1.0)
+		_body_mat.metallic = float(_look["gloss"]) * 0.18
 	_look["slots"] = _slot_states.duplicate()
 	_apply_morphs()
 
@@ -921,7 +862,7 @@ func _build_ui() -> void:
 		base.theme = theme
 	_ui.add_child(base)
 
-	_hud_meta = _label("写实真人 · 城市街区 · PNG 数据卡 · com.yuanbao.avatardressup · v0.5.0 · 固定签名", 12, Color8(180, 205, 220))
+	_hud_meta = _label("写实真人 · 贴身写实服装 · PNG 数据卡 · com.yuanbao.avatardressup · v0.6.0 · 固定签名", 12, Color8(180, 205, 220))
 	_hud_meta.position = Vector2(16, 8)
 	base.add_child(_hud_meta)
 
@@ -994,7 +935,7 @@ func _build_card_strip(base: Control) -> void:
 	var outer := VBoxContainer.new()
 	outer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_card_strip.add_child(outer)
-	outer.add_child(_label("人物卡 / 服装卡 · PNG 内嵌角色数据，点卡即重建（不是换张图）", 11, Color8(143, 227, 192)))
+	outer.add_child(_label("人物卡 / 服装卡 · PNG 内嵌数据，点卡重建整个人（衣服贴在真人网格上）", 11, Color8(143, 227, 192)))
 	var row := HBoxContainer.new()
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override("separation", int(_card_gap))
@@ -1100,7 +1041,7 @@ func _open_panel(mode: String) -> void:
 			b.pressed.connect(_on_slot.bind(i))
 			_panel_body.add_child(b)
 			_slot_labels[i] = b
-		_panel_body.add_child(_label("颜色来自当前卡片，也可在「妆容」调光泽", 11, Color8(240, 201, 135)))
+		_panel_body.add_child(_label("颜色来自当前卡片，点部位切无 / 轻装 / 重装，也可在「妆容」调光泽", 11, Color8(240, 201, 135)))
 	elif mode == "cards":
 		_portrait = false
 		_panel_body.add_child(_label("卡片操作（对标 Chara Maker）", 12, Color8(127, 151, 168)))

@@ -177,7 +177,7 @@ namespace AvatarDressUp
             if (isChar) _characterName = c.name;
             else _outfitName = c.name;
 
-            if (customizer != null) customizer.ApplyCard(c, isChar);
+            if (customizer != null) StartCoroutine(customizer.ApplyCardWithAtlas(c, isChar));
             Refresh();
             string msg = isChar
                 ? "已读取【人物卡】" + c.name + " → 脸型 / 肤色 / 体型 / 全套服装重建"

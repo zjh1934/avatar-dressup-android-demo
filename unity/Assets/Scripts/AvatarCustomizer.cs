@@ -154,13 +154,15 @@ namespace AvatarDressUp
             CurrentBlush = c.blush;
             CurrentLip = c.lip;
 
-            // 材质层：肤色保留皮肤贴图细节，只做色调偏移；衣服主体上色
+            // v0.6.0：衣服 = 贴在人体网格表面的写实 atlas，不再用几何体拼装，
+            // 也不再整体染色（否则会把写实布料洗成一片纯色）。
+            // atlas 与 Godot 验证壳共用同一套圆柱 UV 约定。
             if (bodyMesh != null)
             {
                 var m = new Material(bodyMesh.sharedMaterial);
-                m.color = new Color(0.72f + CurrentSkinColor.r * 0.5f,
-                                    0.66f + CurrentSkinColor.g * 0.44f,
-                                    0.60f + CurrentSkinColor.b * 0.40f, 1f);
+                m.color = Color.white;
+                if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 1f - Mathf.Clamp01(0.94f - CurrentGloss * 0.55f));
+                if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", CurrentGloss * 0.18f);
                 bodyMesh.material = m;
             }
             ReTintParts();
@@ -169,6 +171,34 @@ namespace AvatarDressUp
             if (c.slots != null) SlotStates = (int[])c.slots.Clone();
             CurrentCharacterId = rebuildFace ? c.id : CurrentCharacterId;
             Save();
+        }
+
+        /// <summary>
+        /// 读卡后异步加载对应的贴身写实服装 atlas，赋给人体材质主贴图。
+        /// 与 Godot 侧的 _compose_look_texture 同构：人物卡连脸一起换，
+        /// 服装卡只换衣服（脸部沿用当前人物卡，由 atlas 生成时已处理）。
+        /// </summary>
+        public System.Collections.IEnumerator ApplyCardWithAtlas(AvatarCardCodec.CardPayload c, bool rebuildFace)
+        {
+            ApplyCard(c, rebuildFace);
+            string path = System.IO.Path.Combine(Application.streamingAssetsPath,
+                "Atlases", "atlas_" + c.id + ".png");
+            using (var req = UnityEngine.Networking.UnityWebRequestTexture.GetTexture(path))
+            {
+                yield return req.SendWebRequest();
+                if (req.result != UnityEngine.Networking.UnityWebRequest.Result.Success)
+                {
+                    Debug.LogWarning("[ATLAS] 读取失败: " + path + " → " + req.error);
+                    yield break;
+                }
+                var tex = UnityEngine.Networking.DownloadHandlerTexture.GetContent(req);
+                if (bodyMesh == null || bodyMesh.material == null) yield break;
+                var m = bodyMesh.material;
+                if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
+                else if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", tex);
+                else m.mainTexture = tex;
+                Debug.Log("[ATLAS] applied id=" + c.id);
+            }
         }
 
         public Color CurrentTopColor = new Color(0.18f, 0.29f, 0.39f);

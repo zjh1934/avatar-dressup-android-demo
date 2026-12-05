@@ -76,8 +76,15 @@ def compute_normals(P, tris):
 
 
 def cylinder_uv(P):
+    """圆柱展开 UV，与 tools/build_atlas.py 的贴身服装图严格对齐。
+
+    u = 0.5 + atan2(z, x)/2π   正面(+Z)=0.75  背面(-Z)=0.25  右侧=0.5  左侧=0/1
+    v = 1 - y/1.75             头顶=0  脚底=1（glTF/PNG 均以左上为原点）
+    这样一张画着「头发/上衣/裤子/鞋」的竖版图贴上去就是穿好衣服的人，
+    不再需要把 BoxMesh 扣在人体外面。
+    """
     u = 0.5 + np.arctan2(P[:, 2], P[:, 0]) / (2 * math.pi)
-    v = np.clip(P[:, 1] / 1.75, 0.0, 1.0)
+    v = 1.0 - np.clip(P[:, 1] / 1.75, 0.0, 1.0)
     return np.stack([u, v], axis=1).astype(np.float32)
 
 

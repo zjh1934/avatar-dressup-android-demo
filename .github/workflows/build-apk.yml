@@ -103,8 +103,29 @@ jobs:
           for f in city_backdrop glass_facade brick_wall asphalt sidewalk; do
             test -s "assets/world/$f.jpg"
           done
-          echo "  卡面 8 张 + 街区贴图 5 张齐全"
+          for f in char_male char_alt coord_trench coord_hoodie coord_field coord_leather coord_knit coord_coat; do
+            test -s "assets/art/atlas_$f.png"
+          done
+          echo "  卡面 8 张 + 街区贴图 5 张 + 贴身写实服装 atlas 8 张齐全"
           python3 tools/build_cards.py --verify
+          python3 - <<'PY'
+          # 纯 stdlib 读 PNG IHDR，校验 atlas 尺寸与色彩模式
+          import glob, struct
+          fs = sorted(glob.glob('assets/art/atlas_*.png'))
+          assert len(fs) == 8, 'atlas 数量不对'
+          for p in fs:
+              d = open(p, 'rb').read(33)
+              assert d[:8] == b'\x89PNG\r\n\x1a\n', p + ' 不是 PNG'
+              w, h, bd, ct = struct.unpack('>IIBB', d[16:26])
+              assert (w, h) == (1024, 1024), p + ' 尺寸不对'
+              assert ct in (2, 6), p + ' 不是 RGB/RGBA'
+          print('  贴身写实 atlas: 8 张 1024x1024 校验通过')
+          PY
+          # atlas 的圆柱 UV 约定必须与 GLB 生成器一致，否则衣服会贴歪
+          grep -q 'v = 1.0 - np.clip(P\[:, 1\] / 1.75' tools/build_human_glb.py || {
+            echo "::error::人体 UV 约定被改坏，贴身服装会错位"; exit 1
+          }
+          echo "  人体 UV 约定校验通过"
           python3 - <<'PY'
           import json, sys
           d = json.load(open('assets/models/human_meta.json'))
@@ -163,12 +184,16 @@ jobs:
             echo "::error::PNG tEXt / 明文镜像里的角色数据没有被读出来"
             exit 1
           fi
+          if ! grep -q '\[ATLAS\] compose ok' runtime.log; then
+            echo "::error::贴身写实服装 atlas 没有合成成功（方块人又回来了）"
+            exit 1
+          fi
           if [ "$RC" != "0" ]; then
             echo "::error::Godot 退出码异常 RC=$RC"
             exit 1
           fi
-          grep -E '\[SMOKE\]|\[HUMAN\]|\[CARDS\]|\[CARD\]' runtime.log
-          echo "冒烟测试通过：真 3D 真人加载、34 morph 可驱动、卡片数据已读出并触发重建"
+          grep -E '\[SMOKE\]|\[HUMAN\]|\[CARDS\]|\[CARD\]|\[ATLAS\]' runtime.log
+          echo "冒烟测试通过：真 3D 真人加载、34 morph 可驱动、卡片数据读出重建、贴身写实 atlas 合成成功"
 
       - name: 导出横屏 debug APK
         run: |
@@ -235,13 +260,14 @@ jobs:
           card_tex = [k for k in n if k.startswith('assets/.godot/imported/')
                       and any(s in k for s in stems) and k.endswith('.ctex')]
           world = [k for k in n if k.startswith('assets/assets/world/')]
+          atlas = [k for k in n if k.startswith('assets/assets/art/atlas_') and k.endswith('.png')]
           print('  APK 内写实真人导入产物:', human[:4], '共', len(human), '条')
           print('  APK 内卡面文件:', len(cards), '卡面纹理(.ctex):', len(card_tex))
-          print('  APK 内街区贴图:', len(world))
+          print('  APK 内街区贴图:', len(world), '贴身写实 atlas 原图:', len(atlas))
           for k in card_tex[:8]:
               print('   ', k)
           ok = ('AndroidManifest.xml' in n) and ('classes.dex' in n) and any(k.startswith('assets/') for k in n) \
-               and len(human) > 0 and len(cards) >= 1 and len(card_tex) >= 4 and len(world) >= 1
+               and len(human) > 0 and len(cards) >= 1 and len(card_tex) >= 4 and len(world) >= 1 and len(atlas) >= 8
           print('  APK 结构校验:', 'OK' if ok else 'FAIL')
           sys.exit(0 if ok else 1)
           PY
@@ -311,7 +337,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.1.0
-          name: v0.1.0 · PNG 数据卡重建版 APK
+          name: v0.1.0 · 贴身写实服装 + 写实城市版 APK
           body_path: RELEASE_NOTES.md
           files: avatar-dressup-demo.apk
           draft: false
