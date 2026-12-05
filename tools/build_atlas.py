@@ -25,6 +25,7 @@ UV 约定（见 tools/build_human_glb.py 的 cylinder_uv）
 import json
 import os
 import math
+import shutil
 
 import numpy as np
 from PIL import Image
@@ -32,7 +33,8 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SRC = os.path.join(HERE, "art_source")
-OUT = os.path.join(ROOT, "assets", "art")
+OUT = os.path.join(ROOT, "tools", "art_output")
+BIN_OUT = os.path.join(ROOT, "assets", "art")
 CARDS = os.path.join(ROOT, "assets", "cards", "cards.json")
 
 W = H = 1024
@@ -266,6 +268,7 @@ def build_atlas(card, face_src, kind_override=None):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
+    os.makedirs(BIN_OUT, exist_ok=True)
     cfg = json.load(open(CARDS, encoding="utf-8"))
     cards = cfg["cards"]
     male = os.path.join(SRC, "char_male_real.jpg")
@@ -278,6 +281,10 @@ def main():
         im = build_atlas(c, src)
         p = os.path.join(OUT, "atlas_" + str(c["id"]) + ".png")
         im.save(p, "PNG", optimize=True)
+        # 同时写一份 .bin（同样的 PNG 字节，只换扩展名）：
+        # Godot 会把 *.png 导入成 .ctex 并把原文件丢掉，Android 上就读不到原始字节；
+        # *.bin 是未导入的普通文件，include_filter 能把它原样打进 APK。
+        shutil.copyfile(p, os.path.join(BIN_OUT, "atlas_" + str(c["id"]) + ".bin"))
         made.append((p, c))
         print("  %-30s %7d B  %-8s  top=%s" % (
             os.path.basename(p), os.path.getsize(p),

@@ -1,6 +1,6 @@
 # 贴身写实服装 atlas
 
-这 8 张 1024×1024 的图**不是卡面、不是 UI 素材**，是直接贴在 3D 真人网格表面的「衣服」。
+这 8 份 1024×1024 的 PNG 字节（存成 `.bin`）**不是卡面、不是 UI 素材**，是直接贴在 3D 真人网格表面的「衣服」。
 
 ## 为什么存在
 
@@ -44,13 +44,16 @@ python3 tools/build_atlas.py       # 生图裁脸 + 代码画布料 → 8 张 at
 python3 tools/build_world_art.py   # 世界贴图（见 ../world/README.md）
 ```
 
-`atlas_preview.png` 是 8 张的拼版，用来肉眼检查有没有贴歪。**注意 atlas 是 UV 展开图，横着看是一条条布带，贴到圆柱人体上才是穿衣服的样子** —— 别把它当立绘看。
+`tools/art_output/preview_atlas.png` 是 8 张的拼版，用来肉眼检查有没有贴歪。**注意 atlas 是 UV 展开图，横着看是一条条布带，贴到圆柱人体上才是穿衣服的样子** —— 别把它当立绘看。
 
 ## 运行时合成
 
 `scripts/main.gd` 的 `_compose_look_texture()`：
 
-1. `FileAccess.get_file_as_bytes()` 读原始 PNG → `Image.load_png_from_buffer()`（绕开 Android VRAM 压缩纹理 `get_image()` 返回 null 的坑）
+1. `FileAccess.get_file_as_bytes()` 读 `.bin` 里的原始 PNG → `Image.load_png_from_buffer()`。
+   **为什么是 `.bin` 不是 `.png`**：Godot 会把 `*.png` 导入成 `.ctex` 并丢掉原文件，导出 APK 后 `res://assets/art/*.png` 就读不到字节；
+   改成 `.bin` 后它是未导入的普通文件，`export_presets.cfg` 的 `include_filter` 能把它原样打进包，Android 上永远拿得到 CPU 图，
+   同时绕开 VRAM 压缩纹理 `Texture2D.get_image()` 返回 null 的坑。
 2. 服装卡：把头部 UV 区 `blit_rect` 成当前人物卡的写实脸（点服装卡只换衣服）
 3. 按 10 部位状态 + 7 项外观细项 `fill_rect` 叠加半透明层
 4. `blend_rect` 合成 → `ImageTexture.create_from_image()` → 人体材质 `albedo_texture`

@@ -9,12 +9,12 @@
 ### 新增
 - **贴身写实服装 atlas × 8**：`tools/build_atlas.py` 用 AI 生图裁脸 + 代码画布料（斜纹/针织/皮革/牛仔/呢料、织纹、褶皱、领口、门襟、纽扣、口袋、裤中缝、皮革鞋高光、配件）生成 1024×1024 图，贴在真人网格圆柱 UV 上。人体曲线、34 morph 捏脸、23 骨骼动画全部保留。
 - **人体 UV 重约定**：`build_human_glb.py` 改为 `v = 1 - y/1.75`（头顶 0 / 脚底 1），与 atlas 严格对齐；CI 断言该约定不被改坏。
-- **运行时 atlas 合成** `_compose_look_texture()`：读原始 PNG 字节（`FileAccess` + `Image.load_png_from_buffer`，绕开 Android VRAM 压缩纹理 `get_image()` 返回 null）→ 服装卡头部 UV 沿用人物卡写实脸 → 按 10 部位状态与 7 项外观细项 `fill_rect` 叠加 → `blend_rect` → `ImageTexture`。
+- **运行时 atlas 合成** `_compose_look_texture()`：把 atlas 存成 `.bin`（Godot 不导入未知扩展名，`include_filter` 可原样打进 APK），运行时 `FileAccess` + `Image.load_png_from_buffer()` 读原始 PNG 字节，绕开 VRAM 压缩纹理 `get_image()` 返回 null→ 服装卡头部 UV 沿用人物卡写实脸 → 按 10 部位状态与 7 项外观细项 `fill_rect` 叠加 → `blend_rect` → `ImageTexture`。
 - **写实城市贴图**：`tools/build_world_art.py` 用 AI 生图（黄昏街景天际线、红砖/玻璃幕墙立面，去水印）+ 代码画（柏油骨料裂纹湿反光、混凝土板缝）替换纯色体块贴图。
 - **卡面升级**：2 张人物卡换成与 atlas 同源的写实立绘。
-- `assets/art/`（8 atlas + 预览 + README）、`assets/world/README.md` 重写、`export_presets.cfg` include_filter 加入 atlas 原图。
+- `assets/art/`（8 份 `atlas_*.bin` + README）、`tools/art_output/`（PNG 源 + 拼版预览）、`assets/world/README.md` 重写、`export_presets.cfg` include_filter 加入 atlas 原图。
 - `unity/`：同步 8 张 atlas 到 `StreamingAssets/Atlases/`，新增 `AvatarCustomizer.ApplyCardWithAtlas()`，`CardWardrobeUIController` 改为调用该接口，`AvatarCustomizer.ApplyCard` 去掉整体染色。
-- CI 新增：8 张 atlas PNG 头校验、UV 约定一致性检查、`[ATLAS] compose ok` 运行时断言、APK 内 8 张 atlas 原图进包校验。
+- CI 新增：8 份 atlas(.bin) PNG 头校验、UV 约定一致性检查、`[ATLAS] compose ok` 运行时断言、APK 内 8 份 atlas(.bin) 进包校验。
 
 ### 查证
 - Quixel Megascans 自 2026-11-05 起在 Fab 全库约 23,000 件扫描资产永久免费，Fab Standard License 允许任何引擎商用与 AI 训练；Poly Haven 全站 CC0 且有公开 API。当前沙盒出站策略拦了下载域名，正式工程按 `unity/README.md` 接入。

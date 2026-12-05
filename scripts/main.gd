@@ -734,8 +734,8 @@ var _face_atlas_id := "char_male"
 func _load_atlas_image(id: String) -> Image:
 	# 直接读原始 PNG 字节，不走 Texture2D.get_image()。
 	# 原因：Android 上纹理常被压成 VRAM 格式，get_image() 会返回 null；
-	# 而 include_filter 已把 assets/art/*.png 原文件打进 APK，这里永远拿得到 CPU 图。
-	var path: String = "res://assets/art/atlas_" + id + ".png"
+	# 而 include_filter 已把 assets/art/*.bin 原文件打进 APK，这里永远拿得到 CPU 图。
+	var path: String = "res://assets/art/atlas_" + id + ".bin"
 	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(path)
 	if bytes.is_empty():
 		return null
@@ -751,7 +751,7 @@ func _compose_look_texture() -> Texture2D:
 	var img: Image = _load_atlas_image(_atlas_id)
 	if img == null:
 		push_warning("atlas 缺失或不可解: " + _atlas_id)
-		return load("res://assets/art/atlas_" + _atlas_id + ".png") as Texture2D
+		return null
 
 	# 服装卡：头部 UV 区沿用当前人物卡的写实脸，只换衣服
 	if _atlas_id != _face_atlas_id:

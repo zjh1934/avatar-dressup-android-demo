@@ -19,7 +19,7 @@
 - **写实城市**：AI 生图的黄昏街景天际线、红砖与玻璃幕墙立面；代码画的柏油骨料裂纹湿反光、混凝土人行道板缝
 - **卡面升级**：2 张人物卡换成与 atlas 同源的写实立绘
 
-用原始 PNG 字节（`FileAccess` + `Image.load_png_from_buffer`）读 atlas，绕开 Android 上 VRAM 压缩纹理 `get_image()` 返回 null 的坑。
+atlas 存成 `.bin`（原始 PNG 字节只换扩展名）：Godot 会把 `*.png` 导入成 `.ctex` 并丢掉原文件，改成 `.bin` 后由 `include_filter` 原样打进 APK，运行时 `FileAccess` + `Image.load_png_from_buffer()` 永远拿得到 CPU 图，同时绕开 Android VRAM 压缩纹理 `get_image()` 返回 null 的坑。
 
 ### 美术资源来源
 
@@ -41,11 +41,11 @@
 | 屏幕 | landscape（横屏，1280×720） |
 | 验证壳引擎 | Godot 4.3 · gl_compatibility |
 | 正式引擎工程 | `unity/`（Unity 6 / 团结引擎 2.0 + URP） |
-| 资源 | 真人 GLB（34 morph / 23 骨骼）+ 8 张 atlas + 8 张 PNG 数据卡 + 5 张世界贴图 + 中文字体 |
+| 资源 | 真人 GLB（34 morph / 23 骨骼）+ 8 份 atlas(.bin) + 8 张 PNG 数据卡 + 5 张世界贴图 + 中文字体 |
 
 ### CI 保证
 
-8 张卡的内嵌数据校验 → 8 张 atlas PNG 头校验（1024×1024 RGB）+ 人体 UV 约定一致性检查 → Godot headless 导入校验（34 morph / 23 骨骼）→ 主场景跑 90 帧，断言 `morphs=34`、`set_blend_shape_value called OK`、`[CARDS] loaded=8`、`[CARD] id=char_male`、`[CARD] activated=0`、**`[ATLAS] compose ok`** → 导出 APK → `aapt` 校验包名、`apksigner` 比对签名、卡面纹理 / 8 张 atlas 原图 / 街区贴图进包 → 发布。任一环节失败即标红。
+8 张卡的内嵌数据校验 → 8 张 atlas PNG 头校验（1024×1024 RGB）+ 人体 UV 约定一致性检查 → Godot headless 导入校验（34 morph / 23 骨骼）→ 主场景跑 90 帧，断言 `morphs=34`、`set_blend_shape_value called OK`、`[CARDS] loaded=8`、`[CARD] id=char_male`、`[CARD] activated=0`、**`[ATLAS] compose ok`** → 导出 APK → `aapt` 校验包名、`apksigner` 比对签名、卡面纹理 / 8 份 atlas(.bin) / 街区贴图进包 → 发布。任一环节失败即标红。
 
 ### 已知限制
 

@@ -50,7 +50,7 @@ v = 1 - y / 1.75               头顶=0  脚底=1
 
 运行时 `_compose_look_texture()` 读原始 PNG 字节 → 按当前卡的 10 部位状态与 7 项外观细项叠加半透明层 → `ImageTexture` 赋给人体材质。**点服装卡只换衣服、头部 UV 沿用人物卡的写实脸**，对应 I 社 `coordinate` 卡语义。
 
-> 用原始 PNG 字节（`FileAccess` + `Image.load_png_from_buffer`）而不是 `Texture2D.get_image()`，是因为 Android 上纹理常被压成 VRAM 格式，后者会返回 null；`include_filter` 已把 atlas 原图打进 APK。
+> 用原始 PNG 字节（`FileAccess` + `Image.load_png_from_buffer`）而不是 `Texture2D.get_image()`，是因为 Android 上纹理常被压成 VRAM 格式，后者会返回 null；`include_filter` 已把 `assets/art/atlas_*.bin` 原样打进 APK。
 
 ## 捏人换装（保留并做扎实的部分）
 
@@ -94,7 +94,7 @@ CI 每次都做：
 2. 8 张贴身 atlas 的 PNG 头校验（1024×1024、RGB）+ 人体 UV 约定一致性检查
 3. Godot headless 导入校验：真人网格 13,380 顶点 / 34 morph / 23 骨骼
 4. **运行时冒烟**：主场景跑 90 帧，断言 `morphs=34`、`set_blend_shape_value called OK`、`[CARDS] loaded=8`、`[CARD] id=char_male`、`[CARD] activated=0`、**`[ATLAS] compose ok`**（贴身服装真的合成成功，方块人没回来）
-5. 导出 APK → `aapt` 校验包名 `com.yuanbao.avatardressup`、`apksigner` 比对证书 SHA-256、卡面纹理 `.ctex`、8 张 atlas 原图、街区贴图都进包
+5. 导出 APK → `aapt` 校验包名 `com.yuanbao.avatardressup`、`apksigner` 比对证书 SHA-256、卡面纹理 `.ctex`、8 份 atlas(.bin) 原图、街区贴图都进包
 6. 重建同名 `v0.1.0` Release，直链不变
 
 ## 目录
@@ -103,7 +103,7 @@ CI 每次都做：
 .
 ├── assets/
 │   ├── models/          # HumanRealistic.glb（34 morph / 23 骨骼）+ 元数据
-│   ├── art/             # ★ 8 张贴身写实服装 atlas + 预览图
+│   ├── art/             # ★ 8 份贴身写实服装 atlas（.bin = PNG 字节）+ README
 │   ├── cards/           # 8 张 PNG 数据卡 + cards.json 明文镜像
 │   ├── world/           # ★ 写实街景 / 红砖 / 玻璃幕墙 / 柏油 / 人行道
 │   └── fonts/ui_zh.ttf
@@ -113,6 +113,7 @@ CI 每次都做：
 │   ├── build_world_art.py   # ★ 生图 + 代码画 → 5 张世界贴图
 │   ├── build_cards.py       # PNG 内嵌角色数据卡生成/校验
 │   ├── art_source/          # AI 生图原始素材（不进 APK）
+│   ├── art_output/          # atlas PNG 源图 + 拼版预览（不进 APK，供 Unity / 人工检查）
 │   └── card_source/         # 卡面底图（不进 APK）
 ├── scripts/main.gd      # 街区、真人、卡片、捏脸、10 部位、atlas 合成、UI
 ├── unity/               # Unity 6 / 团结引擎 2.0 + URP 正式工程
