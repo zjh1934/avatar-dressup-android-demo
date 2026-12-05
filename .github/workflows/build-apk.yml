@@ -249,7 +249,7 @@ jobs:
           [ -n "$CERT_HEX" ] && [ "$CERT_HEX" = "$KS_HEX" ] || { echo "::error::签名漂移，会导致必须卸载重装"; FAIL=1; }
           grep -q '^screen/orientation=0' export_presets.cfg || { echo "::error::导出预设不是横屏"; FAIL=1; }
           grep -q '^window/handheld/orientation=0' project.godot || { echo "::error::项目设置不是横屏"; FAIL=1; }
-          python3 - <<'PY' 2>&1 | tee verify.log || FAIL=1
+          python3 - <<'PY' > verify.log 2>&1
           import zipfile, sys
           z = zipfile.ZipFile('avatar-dressup-demo.apk')
           n = z.namelist()
@@ -258,9 +258,10 @@ jobs:
           stems = ['char_male', 'char_female', 'outfit_trench', 'outfit_hoodie',
                    'outfit_field', 'outfit_leather', 'outfit_knit', 'outfit_coat']
           card_tex = [k for k in n if k.startswith('assets/.godot/imported/')
-                      and any(s in k for s in stems) and k.endswith('.ctex')]
+                      and not k.startswith('assets/.godot/imported/atlas_')
+                      and any(s + '.png-' in k for s in stems) and k.endswith('.ctex')]
           world = [k for k in n if k.startswith('assets/assets/world/')]
-          atlas = [k for k in n if k.startswith('assets/assets/art/atlas_') and k.endswith('.png')]
+          atlas = [k for k in n if k.endswith('.png') and 'atlas_' in k]
           print('  APK 内写实真人导入产物:', human[:4], '共', len(human), '条')
           print('  APK 内卡面文件:', len(cards), '卡面纹理(.ctex):', len(card_tex))
           print('  APK 内街区贴图:', len(world), '贴身写实 atlas 原图:', len(atlas))
@@ -271,6 +272,10 @@ jobs:
           print('  APK 结构校验:', 'OK' if ok else 'FAIL')
           sys.exit(0 if ok else 1)
           PY
+          VRC=$?
+          cat verify.log
+          [ "$VRC" -eq 0 ] || FAIL=1
+          grep -q 'APK 结构校验: OK' verify.log || FAIL=1
 
           {
             echo "### 构建校验"
