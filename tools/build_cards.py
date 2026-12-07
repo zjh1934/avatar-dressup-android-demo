@@ -9,7 +9,7 @@
 对标 Illusion（AI 少女 / PlayHome / 恋活）：
   * 卡看起来是一张普通 PNG，能被任何看图软件 / 引擎当纹理导入；
   * PNG 里藏了重建整个 3D 角色所需的数据（脸型 morph 权重、肤色发色瞳色、
-    妆容、10 个部位服装 ID、上/下装/鞋颜色、材质光泽）；
+    妆容、14 个 Frever 分类部位服装 ID、上/下装/鞋颜色、材质光泽、46 项骨骼捏脸）；
   * 读「人物卡」= 整个人重建；读「服装卡」= 只换搭配，脸型保留；
   * 卡面只是游戏内拍的角色截图，不参与数据。
 
@@ -42,7 +42,7 @@ def build_one(card: dict, jpg: str) -> str:
     payload = json.dumps(card, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
     info = PngImagePlugin.PngInfo()
     info.add_text(KEY, base64.b64encode(payload).decode('ascii'))
-    info.add_text('Generator', 'Yuanbao AvatarDressUp Card Format v1')
+    info.add_text('Generator', 'Yuanbao AvatarDressUp Card Format v3 / 14 slots')
     out = os.path.join(CARDS, card['image'])
     q.save(out, 'PNG', pnginfo=info, optimize=True)
     return out
@@ -81,7 +81,7 @@ def main():
                 print('跳过（缺底图）', c['image']); continue
             build_one(c, jpg)
         got = read_payload(png)
-        assert got['id'] == c['id'] and len(got['morphs']) == 17 and len(got['slots']) == 10
+        assert got['id'] == c['id'] and len(got['morphs']) == 17 and len(got['slots']) == 14
         print('  OK %-24s %-11s morphs=%d slots=%d top=%s' %
               (c['image'], c['kind'], len(got['morphs']), len(got['slots']), got['top']))
         ok += 1

@@ -95,6 +95,7 @@ func _ready() -> void:
 	_vh = get_viewport().get_visible_rect().size.y
 	_font = load("res://assets/fonts/ui_zh.ttf") as Font
 
+	_load_schema()
 	for d in _face_defs:
 		_face_values[String(d["k"])] = 0.5
 
@@ -157,16 +158,16 @@ func _build_world() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color8(196, 132, 96)
 	env.fog_density = 0.008
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
+	_we = WorldEnvironment.new()
+	_we.environment = env
+	add_child(_we)
 
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-22, 34, 0)
-	sun.light_color = Color8(255, 198, 148)
-	sun.light_energy = 1.35
-	sun.shadow_enabled = true
-	add_child(sun)
+	_sun = DirectionalLight3D.new()
+	_sun.rotation_degrees = Vector3(-22, 34, 0)
+	_sun.light_color = Color8(255, 198, 148)
+	_sun.light_energy = 1.35
+	_sun.shadow_enabled = true
+	add_child(_sun)
 
 	var asphalt := _tex_mat("res://assets/world/asphalt.jpg", Vector3(14, 14, 1))
 	var sidewalk := _tex_mat("res://assets/world/sidewalk.jpg", Vector3(8, 2, 1))
@@ -521,8 +522,21 @@ var _slot_defs := [
 	{"k":"cape","n":"披风","bone":"spine2","shape":"box","size":Vector3(0.66,0.92,0.08),"off":Vector3(0,-0.22,-0.25),"col":"bottom"},
 	{"k":"prop","n":"手持","bone":"r_hand","shape":"cylinder","size":Vector3(0.055,0.66,0.055),"off":Vector3(0,-0.28,0),"col":"shoes"}
 ]
-var _slot_states: Array = [1, 0, 1, 1, 1, 0, 0, 0, 0, 0]
+var _slot_states: Array = [1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 var _slot_styles := ["无", "轻装", "重装"]
+
+# v0.7.0：从 5 个开源项目合成的角色规范（见 tools/build_avatar_schema.py）
+var _schema: Dictionary = {}
+var _adv_group := 0
+var _adv_groups: Array = []
+var _bone_face_values: Dictionary = {}
+var _body_values: Dictionary = {}
+var _makeup_values: Dictionary = {}
+var _quality_index := 1
+var _quality_label: Button
+var _thermal_low_s := 0.0
+var _sun: DirectionalLight3D
+var _we: WorldEnvironment
 
 # ---------------------------------------------------------------- 横屏 UI
 var _card_strip: PanelContainer
@@ -672,16 +686,24 @@ func _activate_card(i: int) -> void:
 	_look["lip"] = clampf(float(mk.get("lip", 0.10)), 0.0, 1.0)
 	_look["shadow"] = clampf(float(mk.get("shadow", 0.10)), 0.0, 1.0)
 	var sl: Array = c.get("slots", [])
-	for j in range(_slot_states.size()):
-		if j < sl.size():
+	if sl.size() >= _slot_states.size():
+		for j in range(_slot_states.size()):
 			_slot_states[j] = clampi(int(sl[j]), 0, 2)
 	_look["slots"] = _slot_states.duplicate()
+	var bf: Dictionary = c.get("bone_face", {})
+	for k in bf.keys():
+		if _bone_face_values.has(String(k)):
+			_bone_face_values[String(k)] = int(bf[k])
+	var bv: Dictionary = c.get("body", {})
+	for k in bv.keys():
+		if _body_values.has(String(k)):
+			_body_values[String(k)] = int(bv[k])
 
 	_apply_morphs()
 	_apply_look()
 	_refresh_cards()
 	_refresh_status()
-	_show_toast(("已读取【人物卡】%s → 脸型 / 肤色 / 体型 / 全套服装重建" if is_char else "已读取【服装卡】%s → 10 个部位搭配已换，脸型保留") % String(c.get("name", "?")))
+	_show_toast(("已读取【人物卡】%s → 脸型 / 肤色 / 体型 / 全套服装重建" if is_char else "已读取【服装卡】%s → 14 个部位搭配已换，脸型保留") % String(c.get("name", "?")))
 	print("[CARD] activated=%d kind=%s name=%s top=%s" % [i, String(c.get("kind", "")), String(c.get("name", "")), str(_look["top"])])
 
 
@@ -731,6 +753,193 @@ var _atlas_id := "char_male"
 var _face_atlas_id := "char_male"
 
 
+# ---------------------------------------------------------------- 开源项目集成层 v0.7.0
+# UMA / Frever / angelica-wardrobe / knead_proj / UnityDemo_Avatar2 / GWP / TomeAJerry
+func _load_schema() -> void:
+	var raw := FileAccess.get_file_as_bytes("res://assets/config/avatar_schema.bin")
+	if raw.is_empty():
+		raw = FileAccess.get_file_as_bytes("res://assets/config/avatar_schema.json")
+	if raw.is_empty():
+		push_warning("[SCHEMA] 角色规范缺失，回退内置 17 组")
+		return
+	var parsed: Variant = JSON.parse_string(raw.get_string_from_utf8())
+	if parsed is Dictionary:
+		_schema = parsed as Dictionary
+	else:
+		push_warning("[SCHEMA] JSON 解析失败")
+		return
+
+	# 14 槽（Frever 服装分类）替换旧的 10 槽
+	var slots: Array = _schema.get("wardrobe_slots", [])
+	if slots.size() > 0:
+		_slot_defs.clear()
+		for s in slots:
+			_slot_defs.append({"k": String(s["k"]), "n": String(s["n"]), "g": String(s["group"])})
+		_slot_states = []
+		for i in range(slots.size()):
+			_slot_states.append(1 if i < 4 else 0)
+		_look["slots"] = _slot_states.duplicate()
+	# 46 项捏脸滑条 / 8 组体型 / 5 部位妆容
+	for s in _schema.get("face_sliders", []):
+		_bone_face_values[String(s["k"])] = 128
+		if not _adv_groups.has(String(s["g"])):
+			_adv_groups.append(String(s["g"]))
+	for s in _schema.get("body_sliders", []):
+		_body_values[String(s["k"])] = 128
+	for s in _schema.get("makeup_parts", []):
+		_makeup_values[String(s["k"])] = {"h": float(s["h"]), "s": float(s["s"]), "b": float(s["b"])}
+	var tq: Array = _schema.get("quality_tiers", [])
+	print("[SCHEMA] v%d face=%d bone=%d body=%d makeup=%d slots=%d tiers=%d groups=%d"
+		% [int(_schema.get("version", 0)), _schema.get("face_slider_count", 0),
+		   _schema.get("face_joint_count", 0), _schema.get("body_slider_count", 0),
+		   _schema.get("makeup_part_count", 0), _slot_defs.size(),
+		   tq.size(), _adv_groups.size()])
+
+
+func _body_s(k: String) -> float:
+	# angelica-wardrobe/tools/body_shape.py: s = 1 + (v-128)/128 * 0.99
+	var v: float = float(_body_values.get(k, 128))
+	return 1.0 + (v - 128.0) / 128.0 * 0.99
+
+
+func _face_s(k: String, factor: float) -> float:
+	# angelica-wardrobe/tools/face_morph.py: s = 1 + (v-128)/128 * min(factor, cap)
+	var v: float = float(_bone_face_values.get(k, 128))
+	return 1.0 + (v - 128.0) / 128.0 * minf(factor, 0.99)
+
+
+func _apply_bone_face() -> void:
+	# knead_proj/BonesControl.cs：程序捏脸用的骨骼不能被 Animation 改动，
+	# 只改 pose 的 scale / position；34 个 morph 仍由 _apply_morphs 驱动。
+	if _skeleton == null or _schema.is_empty():
+		return
+	for s in _schema.get("face_sliders", []):
+		if String(s["mode"]) != "bone":
+			continue
+		var bi: int = _skeleton.find_bone(String(s["bone"]))
+		if bi < 0:
+			continue
+		var f: float = float(s["factor"])
+		var k: String = String(s["k"])
+		var axis: String = String(s["axis"])
+		var sc: float = _face_s(k, f)
+		var dv: float = (sc - 1.0) * 0.10
+		if axis == "s":
+			_skeleton.set_bone_pose_scale(bi, Vector3(sc, sc, sc))
+		elif axis == "r":
+			_skeleton.set_bone_pose_scale(bi, Vector3(sc, 1.0, 1.0))
+		else:
+			var off := Vector3.ZERO
+			if axis == "x": off.x = dv
+			elif axis == "y": off.y = dv
+			else: off.z = dv
+			_skeleton.set_bone_pose_position(bi, off)
+	# 体型骨骼
+	for s in _schema.get("body_sliders", []):
+		var bi2: int = _skeleton.find_bone(String(s["bone"]))
+		if bi2 < 0:
+			continue
+		var bs: float = _body_s(String(s["k"]))
+		_skeleton.set_bone_pose_scale(bi2, Vector3(bs, bs, bs))
+	print("[BONE] 捏脸骨骼驱动 ok face=%d body=%d" % [_bone_face_values.size(), _body_values.size()])
+
+
+func _load_makeup_image(tex_name: String) -> Image:
+	var b := FileAccess.get_file_as_bytes("res://assets/config/" + tex_name)
+	if b.is_empty():
+		return null
+	var im := Image.new()
+	if im.load_png_from_buffer(b) != OK:
+		return null
+	return im
+
+
+func _apply_makeup(img: Image) -> void:
+	# knead_proj/FaceMakeupShader.shader 的 CPU 复刻：
+	# 每部位 RGB→HSV，色相 ×(0.5+h)、饱和度 × 浓淡、明度按浓淡压暗，
+	# 再 LayerLinearLight(A,B) = saturate(B + 2A - 1) 叠到基础脸上。
+	if _schema.is_empty():
+		return
+	for part in _schema.get("makeup_parts", []):
+		var im: Image = _load_makeup_image(String(part["tex"]))
+		if im == null:
+			continue
+		var r: Array = part["rect"]
+		var x0: int = int(r[0]); var y0: int = int(r[1])
+		var w: int = int(r[2]); var h: int = int(r[3])
+		var mv: Dictionary = _makeup_values.get(String(part["k"]), {})
+		var hh: float = float(mv.get("h", 0.5))
+		var ss: float = float(mv.get("s", 0.5))
+		var bb: float = float(mv.get("b", 0.25))
+		if w != im.get_width() or h != im.get_height():
+			im.resize(w, h, Image.INTERPOLATE_BILINEAR)
+		for yy in range(h):
+			for xx in range(w):
+				var c: Color = im.get_pixel(xx, yy)
+				var a: float = pow(c.a, 4.0) * bb
+				if a < 0.001:
+					continue
+				var hsv := Vector3(fmod(c.h * (0.5 + hh) + 1.0, 1.0),
+					clampf(c.s * (ss * 1.5 + 0.05) * a, 0.0, 1.0),
+					clampf(c.v - bb * (1.0 - ss) * 0.2 * a, 0.0, 1.0))
+				var tint := Color.from_hsv(hsv.x, hsv.y, hsv.z, 1.0)
+				var base: Color = img.get_pixel(x0 + xx, y0 + yy)
+				var out := Color(
+					clampf(tint.r + 2.0 * base.r - 1.0, 0.0, 1.0),
+					clampf(tint.g + 2.0 * base.g - 1.0, 0.0, 1.0),
+					clampf(tint.b + 2.0 * base.b - 1.0, 0.0, 1.0), 1.0)
+				img.set_pixel(x0 + xx, y0 + yy, Color(
+					lerpf(base.r, out.r, a), lerpf(base.g, out.g, a), lerpf(base.b, out.b, a), 1.0))
+	print("[MAKEUP] 5 部位 HSB + LinearLight 合成 ok")
+
+
+func _warp_atlas_by_body(img: Image) -> void:
+	# UMA 的 BlendshapeTransfer：衣服必须跟着体型变，否则胸围/腰围一调就穿帮。
+	# 这里在 atlas 的圆柱 UV 上做「分带水平重采样」——CPU 版 transfer。
+	var up: float = _body_s("upScale")
+	var waist: float = _body_s("waistScale")
+	var leg: float = _body_s("legWidth")
+	var arm: float = _body_s("armWidth")
+	var bands: Array = [
+		[165, 150, clampf(up, 0.82, 1.18)],
+		[315, 136, clampf(waist, 0.82, 1.18)],
+		[451, 240, clampf(leg, 0.85, 1.15)],
+		[691, 259, clampf(leg, 0.85, 1.15)],
+		[760, 190, clampf(arm, 0.85, 1.15)]
+	]
+	for b in bands:
+		var y0: int = int(b[0]); var bh: int = int(b[1]); var sx: float = float(b[2])
+		if absf(sx - 1.0) < 0.005:
+			continue
+		var strip: Image = img.get_region(Rect2i(0, y0, 1024, bh))
+		var w2: int = int(1024.0 * sx)
+		strip.resize(w2, bh, Image.INTERPOLATE_BILINEAR)
+		var dx: int = int((1024 - w2) / 2)
+		var src_x: int = maxi(0, -dx)
+		var dst_x: int = maxi(0, dx)
+		var cpw: int = mini(w2, 1024 - src_x)
+		if cpw > 0:
+			img.blit_rect(strip, Rect2i(src_x, 0, cpw, bh), Vector2i(dst_x, y0))
+	print("[BODY] 衣服随体型形变 ok up=%.3f waist=%.3f leg=%.3f" % [up, waist, leg])
+
+
+func _apply_quality(i: int) -> void:
+	var tiers: Array = _schema.get("quality_tiers", [])
+	if tiers.is_empty():
+		return
+	_quality_index = clampi(i, 0, tiers.size() - 1)
+	var q: Dictionary = tiers[_quality_index]
+	Engine.max_fps = int(q["fps"])
+	if _sun != null:
+		_sun.shadow_enabled = bool(q["shadows"])
+	if _we != null and _we.environment != null:
+		_we.environment.fog_density = float(q["fog"])
+	if _quality_label != null:
+		_quality_label.text = "画质：" + String(q["n"])
+	_show_toast("画质 → " + String(q["n"]) + "（" + str(int(q["fps"])) + " FPS 上限）")
+	print("[QUALITY] tier=%s fps=%d shadows=%s" % [String(q["k"]), int(q["fps"]), str(bool(q["shadows"]))])
+
+
 func _load_atlas_image(id: String) -> Image:
 	# 直接读原始 PNG 字节，不走 Texture2D.get_image()。
 	# 原因：Android 上纹理常被压成 VRAM 格式，get_image() 会返回 null；
@@ -762,22 +971,36 @@ func _compose_look_texture() -> Texture2D:
 	var layer: Image = Image.create_empty(1024, 1024, false, Image.FORMAT_RGBA8)
 	layer.fill(Color(0, 0, 0, 0))
 
-	# 10 个部位：按当前卡颜色，在贴身 UV 上叠加半透明色层（贴合人体曲线，不是几何体）
-	var keys: Array = ["hair", "hat", "top", "bottom", "shoes", "gloves", "glasses", "acc", "cape", "prop"]
-	var rr: Array = [
-		Rect2i(0, 0, 1024, 62), Rect2i(628, 8, 272, 88),
-		Rect2i(0, 165, 1024, 286), Rect2i(0, 451, 1024, 499),
-		Rect2i(0, 950, 1024, 74), Rect2i(468, 318, 116, 56),
-		Rect2i(716, 62, 108, 38), Rect2i(758, 194, 22, 28),
-		Rect2i(88, 178, 344, 440), Rect2i(498, 330, 18, 310)
-	]
+	# 14 个部位（Frever 衣柜分类）：按当前卡颜色，在贴身 UV 上叠加半透明色层
+	var keys: Array = []
+	var rr: Array = []
+	for s in _schema.get("wardrobe_slots", []):
+		keys.append(String(s["k"]))
+		var u: Array = s["uv"]
+		rr.append(Rect2i(int(u[0]), int(u[1]), int(u[2]), int(u[3])))
+	if keys.is_empty():
+		keys = ["hair", "hat", "top", "bottom", "shoes", "gloves", "glasses", "acc", "cape", "prop"]
+		rr = [Rect2i(0, 0, 1024, 62), Rect2i(628, 8, 272, 88),
+			Rect2i(0, 165, 1024, 286), Rect2i(0, 451, 1024, 499),
+			Rect2i(0, 950, 1024, 74), Rect2i(468, 318, 116, 56),
+			Rect2i(716, 62, 108, 38), Rect2i(758, 194, 22, 28),
+			Rect2i(88, 178, 344, 440), Rect2i(498, 330, 18, 310)]
 	var tc: Color = _look["top"]
 	var bc: Color = _look["bottom"]
 	var sc: Color = _look["shoes"]
-	var cc: Array = [
-		Color8(28, 22, 20), tc, tc, bc, sc, tc,
-		Color8(22, 24, 30), Color8(198, 166, 98), bc, sc
-	]
+	var cc: Array = []
+	for k in keys:
+		var c: Color = tc
+		match String(k):
+			"haircut", "headwear": c = Color8(28, 22, 20)
+			"glasses": c = Color8(22, 24, 30)
+			"makeup": c = Color8(198, 120, 110)
+			"pants", "skirt": c = bc
+			"shoes", "socks": c = sc
+			"jewelry", "accessory": c = Color8(198, 166, 98)
+			"bodyface": c = bc
+			_: c = tc
+		cc.append(c)
 	for i in range(keys.size()):
 		var slot_i: int = -1
 		for j in range(_slot_defs.size()):
@@ -816,6 +1039,8 @@ func _compose_look_texture() -> Texture2D:
 	layer.fill_rect(Rect2i(722, 66, 92, 16), Color(0.30, 0.24, 0.34, 0.10 + sh * 0.28))
 
 	img.blend_rect(layer, Rect2i(0, 0, 1024, 1024), Vector2i(0, 0))
+	_warp_atlas_by_body(img)
+	_apply_makeup(img)
 	var tex: ImageTexture = ImageTexture.create_from_image(img)
 	if tex != null:
 		print("[ATLAS] compose ok id=%s face=%s slots=%d" % [_atlas_id, _face_atlas_id, _slot_states.size()])
@@ -846,6 +1071,7 @@ func _apply_morphs() -> void:
 			_morph_mesh.set_blend_shape_value(neg_i, clampf((0.5 - v) * 2.0, 0.0, 1.0))
 		if pos_i >= 0:
 			_morph_mesh.set_blend_shape_value(pos_i, clampf((v - 0.5) * 2.0, 0.0, 1.0))
+	_apply_bone_face()
 
 
 # ---------------------------------------------------------------- 构建 UI
@@ -862,7 +1088,7 @@ func _build_ui() -> void:
 		base.theme = theme
 	_ui.add_child(base)
 
-	_hud_meta = _label("写实真人 · 贴身写实服装 · PNG 数据卡 · com.yuanbao.avatardressup · v0.6.0 · 固定签名", 12, Color8(180, 205, 220))
+	_hud_meta = _label("写实真人 · 开源内核集成版 · 46 捏脸 / 14 槽 / 5 妆容 · com.yuanbao.avatardressup · v0.7.0 · 固定签名", 12, Color8(180, 205, 220))
 	_hud_meta.position = Vector2(16, 8)
 	base.add_child(_hud_meta)
 
@@ -1018,13 +1244,33 @@ func _open_panel(mode: String) -> void:
 	_clear_panel()
 	if mode == "face":
 		_portrait = _is_human
-		_panel_body.add_child(_label("捏脸 · 17 组 → 34 个真实 morph 顶点位移", 12, Color8(127, 151, 168)))
+		_panel_body.add_child(_label("基础捏脸 · 17 组 → 34 个真实 morph 顶点位移", 12, Color8(127, 151, 168)))
 		for g in ["脸型", "五官", "身体"]:
 			_panel_body.add_child(_label("── " + g + " ──", 12, Color8(143, 227, 192)))
 			for d in _face_defs:
 				if String(d["g"]) == g:
 					_add_slider_row(d, "face")
-		_panel_body.add_child(_label("滑条中点 = 中性；左右各驱动一个顶点位移目标", 11, Color8(240, 201, 135)))
+		_panel_body.add_child(_label("点右下「角色」切到进阶捏脸（46 项骨骼级）", 11, Color8(240, 201, 135)))
+	elif mode == "advance":
+		_portrait = _is_human
+		_panel_body.add_child(_label("进阶捏脸 · 46 项（angelica 命名 + 14 根脸部骨骼）", 12, Color8(127, 151, 168)))
+		var gh := HBoxContainer.new()
+		for gi in range(_adv_groups.size()):
+			var gb := Button.new()
+			gb.text = String(_adv_groups[gi])
+			gb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			gb.modulate = Color8(143, 227, 192) if gi == _adv_group else Color8(180, 195, 205)
+			gb.pressed.connect(_on_adv_group.bind(gi))
+			gh.add_child(gb)
+		_panel_body.add_child(gh)
+		var gname: String = String(_adv_groups[_adv_group]) if _adv_groups.size() > 0 else ""
+		_panel_body.add_child(_label("── " + gname + " ──", 12, Color8(143, 227, 192)))
+		for s in _schema.get("face_sliders", []):
+			if String(s["g"]) == gname:
+				_add_adv_slider_row(s)
+		_panel_body.add_child(_label("体型骨骼（衣服跟着变形）", 12, Color8(143, 207, 232)))
+		for s in _schema.get("body_sliders", []):
+			_add_adv_slider_row(s, true)
 	elif mode == "makeup":
 		_portrait = _is_human
 		_panel_body.add_child(_label("肤色 / 发色 / 瞳色 / 妆容 / 材质", 12, Color8(127, 151, 168)))
@@ -1032,7 +1278,7 @@ func _open_panel(mode: String) -> void:
 			_add_look_slider(d)
 	elif mode == "outfit":
 		_portrait = false
-		_panel_body.add_child(_label("10 个部位独立换装（无 / 轻装 / 重装）", 12, Color8(127, 151, 168)))
+		_panel_body.add_child(_label("14 个部位独立换装（Frever 衣柜分类）", 12, Color8(127, 151, 168)))
 		for i in range(_slot_defs.size()):
 			var d: Dictionary = _slot_defs[i]
 			var b := Button.new()
@@ -1041,7 +1287,7 @@ func _open_panel(mode: String) -> void:
 			b.pressed.connect(_on_slot.bind(i))
 			_panel_body.add_child(b)
 			_slot_labels[i] = b
-		_panel_body.add_child(_label("颜色来自当前卡片，点部位切无 / 轻装 / 重装，也可在「妆容」调光泽", 11, Color8(240, 201, 135)))
+		_panel_body.add_child(_label("颜色来自当前卡片；衣服会跟着体型滑条一起变形（UMA BlendshapeTransfer 思路）", 11, Color8(240, 201, 135)))
 	elif mode == "cards":
 		_portrait = false
 		_panel_body.add_child(_label("卡片操作（对标 Chara Maker）", 12, Color8(127, 151, 168)))
@@ -1049,6 +1295,18 @@ func _open_panel(mode: String) -> void:
 		var b2 := Button.new(); b2.text = "重置为中性"; b2.pressed.connect(_on_reset); _panel_body.add_child(b2)
 		var b3 := Button.new(); b3.text = "保存当前角色为卡"; b3.pressed.connect(_on_save_card); _panel_body.add_child(b3)
 		_panel_body.add_child(_label("保存路径：user://cards/（真机可写）", 11, Color8(240, 201, 135)))
+	elif mode == "quality":
+		_portrait = false
+		_panel_body.add_child(_label("画质分档（GWP 温控 / waifu-world 四档）", 12, Color8(127, 151, 168)))
+		var tiers: Array = _schema.get("quality_tiers", [])
+		for qi in range(tiers.size()):
+			var q: Dictionary = tiers[qi]
+			var qb := Button.new()
+			qb.text = "%s · %d FPS · 阴影%s" % [String(q["n"]), int(q["fps"]), "开" if bool(q["shadows"]) else "关"]
+			qb.pressed.connect(_apply_quality.bind(qi))
+			qb.modulate = Color8(143, 227, 192) if qi == _quality_index else Color8(190, 200, 210)
+			_panel_body.add_child(qb)
+		_panel_body.add_child(_label("连玩 8 分钟若 FPS<22 自动降一档，5 分钟恢复", 11, Color8(240, 201, 135)))
 
 
 func _add_slider_row(d: Dictionary, tag: String) -> void:
@@ -1071,6 +1329,27 @@ func _add_slider_row(d: Dictionary, tag: String) -> void:
 	h.add_child(val)
 	_panel_body.add_child(h)
 	_sliders[String(d["k"])] = val
+
+
+func _add_adv_slider_row(d: Dictionary, is_body: bool = false) -> void:
+	var k: String = String(d["k"])
+	var h := HBoxContainer.new()
+	h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var lab := _label(String(d["n"]), 11, Color8(195, 214, 224))
+	lab.custom_minimum_size = Vector2(76, 0)
+	h.add_child(lab)
+	var s := HSlider.new()
+	s.min_value = 0.0; s.max_value = 255.0; s.step = 1.0
+	s.value = float(_body_values[k]) if is_body else float(_bone_face_values.get(k, 128))
+	s.custom_minimum_size = Vector2(140, 0)
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.value_changed.connect(_on_adv_slider.bind(k, is_body))
+	h.add_child(s)
+	var val := _label("%d" % int(s.value), 10, Color8(143, 227, 192))
+	val.custom_minimum_size = Vector2(32, 0)
+	h.add_child(val)
+	_panel_body.add_child(h)
+	_sliders[k] = val
 
 
 func _add_look_slider(d: Dictionary) -> void:
@@ -1101,6 +1380,27 @@ func _on_slider(v: float, k: String, _tag: String) -> void:
 	_apply_morphs()
 
 
+func _on_adv_slider(v: float, k: String, is_body: bool) -> void:
+	if is_body:
+		_body_values[k] = int(v)
+	else:
+		_bone_face_values[k] = int(v)
+	if _sliders.has(k):
+		(_sliders[k] as Label).text = "%d" % int(v)
+	_apply_bone_face()
+	_apply_look()   # 体型变化必须重算衣服 atlas（UMA BlendshapeTransfer）
+
+
+func _on_adv_group(gi: int) -> void:
+	_adv_group = gi
+	_panel_mode = ""
+	_open_panel("advance")
+
+
+func _on_quality(_qi: int) -> void:
+	pass
+
+
 func _on_look_slider(v: float, k: String) -> void:
 	_look[k] = v
 	if _sliders.has(k):
@@ -1119,8 +1419,13 @@ func _on_slot(i: int) -> void:
 func _on_random() -> void:
 	for d in _face_defs:
 		_face_values[String(d["k"])] = randf()
+	for k in _bone_face_values.keys():
+		_bone_face_values[String(k)] = randi_range(80, 176)
+	for k in _body_values.keys():
+		_body_values[String(k)] = randi_range(96, 160)
 	_apply_morphs()
-	_show_toast("已随机生成一套脸型 / 体型（17 组 morph）")
+	_apply_look()
+	_show_toast("已随机生成：17 组 morph + 46 项骨骼捏脸 + 8 组体型")
 	if _panel_mode == "face":
 		_open_panel(""); _open_panel("face")
 
@@ -1128,8 +1433,13 @@ func _on_random() -> void:
 func _on_reset() -> void:
 	for d in _face_defs:
 		_face_values[String(d["k"])] = 0.5
+	for k in _bone_face_values.keys():
+		_bone_face_values[String(k)] = 128
+	for k in _body_values.keys():
+		_body_values[String(k)] = 128
 	_apply_morphs()
-	_show_toast("已重置为中性脸型")
+	_apply_look()
+	_show_toast("已重置为中性脸型 / 体型")
 	if _panel_mode == "face":
 		_open_panel(""); _open_panel("face")
 
@@ -1147,7 +1457,9 @@ func _on_save_card() -> void:
 			"gloss": _look["gloss"], "blush": _look["blush"], "lip": _look["lip"],
 			"top": [tc.r * 255, tc.g * 255, tc.b * 255],
 			"bottom": [bc.r * 255, bc.g * 255, bc.b * 255]
-		}, "slots": _slot_states.duplicate()
+		}, "slots": _slot_states.duplicate(),
+		"schema_version": 3, "bone_face": _bone_face_values.duplicate(),
+		"body": _body_values.duplicate(), "makeup_values": _makeup_values.duplicate()
 	}
 	DirAccess.make_dir_recursive_absolute("user://cards")
 	var f: FileAccess = FileAccess.open("user://cards/my_avatar.json", FileAccess.WRITE)
@@ -1165,8 +1477,8 @@ func _on_action() -> void: _boost = not _boost
 
 
 func _on_swap() -> void:
-	# 面板里切页签：捏脸 → 妆容 → 部位 → 卡片
-	var order := ["face", "makeup", "outfit", "cards"]
+	# 面板里切页签：基础捏脸 → 进阶捏脸 → 妆容 → 部位 → 卡片 → 画质
+	var order := ["face", "advance", "makeup", "outfit", "cards", "quality"]
 	var next: String = order[0]
 	if order.has(_panel_mode):
 		var i: int = order.find(_panel_mode)

@@ -10,6 +10,7 @@
   - Godot 4 的 MeshInstance3D.set_blend_shape_value 捏脸用法（官方论坛公开示例）
 
 输出: assets/models/HumanRealistic.glb + assets/models/human_meta.json
+含 23 身体骨骼 + 14 脸部细分骨骼（捏脸用），34 个 morph targets。
 用法: python3 tools/build_human_glb.py
 """
 
@@ -192,6 +193,29 @@ JOINTS = [
     ("r_foot",      "joint-r-foot-1",     "r_ankle"),
 ]
 
+# 脸部细分骨骼：没有 MakeHuman helper 立方体，按归一化后头部实测空间坐标硬编码。
+# 借鉴 knead_proj/BonesControl.cs（骨骼调脸型）与 angelica-wardrobe/face_morph.py
+# 的 BoneInit.cfg 左/中/右镜像体系；这里取 14 根覆盖上庭/中庭/下庭。
+# 坐标单位米，面朝 +Z，头顶 y≈1.75。
+FACE_JOINTS = [
+    ("forehead",    "head", (0.000, 1.700, 0.110)),
+    ("brow_l",      "head", (0.035, 1.655, 0.140)),
+    ("brow_r",      "head", (-0.035, 1.655, 0.140)),
+    ("eye_l",       "head", (0.035, 1.625, 0.145)),
+    ("eye_r",       "head", (-0.035, 1.625, 0.145)),
+    ("nose_bridge", "head", (0.000, 1.615, 0.170)),
+    ("nose_tip",    "head", (0.000, 1.575, 0.174)),
+    ("cheek_l",     "head", (0.055, 1.585, 0.125)),
+    ("cheek_r",     "head", (-0.055, 1.585, 0.125)),
+    ("jaw",         "head", (0.000, 1.525, 0.100)),
+    ("mouth",       "head", (0.000, 1.548, 0.160)),
+    ("chin",        "head", (0.000, 1.505, 0.120)),
+    ("ear_l",       "head", (0.088, 1.600, 0.000)),
+    ("ear_r",       "head", (-0.088, 1.600, 0.000)),
+]
+
+FACE_BONE_NAMES = [x[0] for x in FACE_JOINTS]
+
 
 def joint_centers(V):
     cur, gverts = None, defaultdict(set)
@@ -211,6 +235,9 @@ def build_skeleton(V, s, ymin):
         p = C[src].copy()
         W[nm] = np.array([p[0] * s, (p[1] - ymin) * s, p[2] * s], dtype=np.float64)
     parent = {nm: par for nm, _, par in JOINTS}
+    for nm, par, xyz in FACE_JOINTS:
+        W[nm] = np.array(xyz, dtype=np.float64)
+        parent[nm] = par
     return W, parent
 
 
@@ -275,6 +302,30 @@ def build_weights(P, W, parent):
         J[i] = ids
         Wt[i] = w
     return J, Wt, names
+
+
+def apply_face_weights(P, J, Wt, W, names):
+    """把脸正面区域的顶点权重改派给 14 根脸部骨骼。
+
+    只动 y>1.50 且 z>0.02 的正面面部顶点；后脑/脖子/身体权重原样保留，
+    所以 23 根身体骨骼的走跑动画完全不受影响，morph targets 也照样生效。
+    借鉴 knead_proj：蒙皮动画用的骨骼与程序捏脸用的骨骼必须分开，
+    后者不能再被 Animation 改动。
+    """
+    face_names = FACE_BONE_NAMES + ["head"]
+    face_ids = [names.index(n) for n in face_names if n in names]
+    centers = np.array([W[n] for n in face_names if n in names], dtype=np.float64)
+    mask = (P[:, 1] > 1.50) & (P[:, 2] > 0.02)
+    idx = np.where(mask)[0]
+    for i in idx:
+        d = np.linalg.norm(centers - P[i].astype(np.float64), axis=1)
+        order = np.argsort(d)[:4]
+        w = 1.0 / (d[order] ** 2 + 0.00035)
+        w /= w.sum()
+        J[i] = [face_ids[k] for k in order] + [0] * (4 - len(order))
+        Wt[i] = list(w) + [0.0] * (4 - len(order))
+    print("  脸部骨骼重分配顶点:", len(idx))
+    return J, Wt
 
 
 # ------------------------------------------------------------------ 皮肤贴图
@@ -371,6 +422,7 @@ def main():
 
     W, parent = build_skeleton(V, s, ymin)
     J, Wt, bone_names = build_weights(P, W, parent)
+    J, Wt = apply_face_weights(P, J, Wt, W, bone_names)
     print("bones:", len(bone_names), "权重和:", float(Wt.sum(1).min()), "~", float(Wt.sum(1).max()))
 
     g = GLB()
@@ -458,6 +510,7 @@ def main():
         "blend_shapes": morph_names,
         "blend_shape_ui": morph_ui,
         "bones": bone_names,
+        "face_bones": FACE_BONE_NAMES,
         "bone_parent": parent,
         "glb_bytes": total,
     }

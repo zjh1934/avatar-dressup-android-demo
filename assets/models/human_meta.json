@@ -269,7 +269,37 @@
     "r_upperleg",
     "r_knee",
     "r_ankle",
-    "r_foot"
+    "r_foot",
+    "forehead",
+    "brow_l",
+    "brow_r",
+    "eye_l",
+    "eye_r",
+    "nose_bridge",
+    "nose_tip",
+    "cheek_l",
+    "cheek_r",
+    "jaw",
+    "mouth",
+    "chin",
+    "ear_l",
+    "ear_r"
+  ],
+  "face_bones": [
+    "forehead",
+    "brow_l",
+    "brow_r",
+    "eye_l",
+    "eye_r",
+    "nose_bridge",
+    "nose_tip",
+    "cheek_l",
+    "cheek_r",
+    "jaw",
+    "mouth",
+    "chin",
+    "ear_l",
+    "ear_r"
   ],
   "bone_parent": {
     "pelvis": null,
@@ -294,7 +324,21 @@
     "r_upperleg": "pelvis",
     "r_knee": "r_upperleg",
     "r_ankle": "r_knee",
-    "r_foot": "r_ankle"
+    "r_foot": "r_ankle",
+    "forehead": "head",
+    "brow_l": "head",
+    "brow_r": "head",
+    "eye_l": "head",
+    "eye_r": "head",
+    "nose_bridge": "head",
+    "nose_tip": "head",
+    "cheek_l": "head",
+    "cheek_r": "head",
+    "jaw": "head",
+    "mouth": "head",
+    "chin": "head",
+    "ear_l": "head",
+    "ear_r": "head"
   },
-  "glb_bytes": 6845816
+  "glb_bytes": 6847936
 }

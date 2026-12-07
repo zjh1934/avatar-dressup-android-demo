@@ -1,16 +1,20 @@
 {
-  "version": 1,
+  "version": 3,
   "slot_names": [
     "发型",
-    "帽子",
-    "上衣",
-    "下装",
-    "鞋",
-    "手套",
+    "帽饰",
     "眼镜",
-    "饰品",
-    "披风",
-    "手持"
+    "妆容",
+    "外套",
+    "连体衣",
+    "裤装",
+    "裙装",
+    "袜",
+    "鞋",
+    "配饰",
+    "首饰",
+    "手套",
+    "体妆"
   ],
   "morph_keys": [
     "face_width",
@@ -91,10 +95,14 @@
       "slots": [
         1,
         0,
-        1,
-        1,
+        0,
+        0,
         1,
         0,
+        1,
+        0,
+        0,
+        1,
         0,
         0,
         0,
@@ -123,7 +131,11 @@
         0.253,
         0.662,
         0.42
-      ]
+      ],
+      "schema_version": 3,
+      "bone_face": {},
+      "body": {},
+      "makeup_values": {}
     },
     {
       "id": "char_alt",
@@ -184,13 +196,17 @@
       "slots": [
         2,
         0,
+        0,
+        0,
         1,
+        0,
         1,
+        0,
+        0,
         1,
         1,
         0,
         1,
-        0,
         0
       ],
       "makeup": {
@@ -216,7 +232,11 @@
         0.517,
         0.78,
         0.368
-      ]
+      ],
+      "schema_version": 3,
+      "bone_face": {},
+      "body": {},
+      "makeup_values": {}
     },
     {
       "id": "coord_trench",
@@ -277,12 +297,16 @@
       "slots": [
         1,
         1,
+        0,
+        0,
         1,
-        1,
+        0,
         1,
         1,
         0,
         1,
+        1,
+        0,
         1,
         0
       ],
@@ -309,7 +333,11 @@
         0.5,
         0.5,
         0.5
-      ]
+      ],
+      "schema_version": 3,
+      "bone_face": {},
+      "body": {},
+      "makeup_values": {}
     },
     {
       "id": "coord_hoodie",
@@ -370,10 +398,14 @@
       "slots": [
         2,
         1,
-        1,
-        1,
+        0,
+        0,
         1,
         0,
+        1,
+        0,
+        0,
+        1,
         0,
         0,
         0,
@@ -402,7 +434,11 @@
         0.5,
         0.5,
         0.5
-      ]
+      ],
+      "schema_version": 3,
+      "bone_face": {},
+      "body": {},
+      "makeup_values": {}
     },
     {
       "id": "coord_field",
@@ -463,12 +499,16 @@
       "slots": [
         1,
         1,
+        0,
+        0,
         2,
+        0,
         1,
+        1,
+        0,
         2,
         1,
         0,
-        1,
         1,
         1
       ],
@@ -495,7 +535,11 @@
         0.5,
         0.5,
         0.5
-      ]
+      ],
+      "schema_version": 3,
+      "bone_face": {},
+      "body": {},
+      "makeup_values": {}
     },
     {
       "id": "coord_leather",
@@ -556,12 +600,16 @@
       "slots": [
         2,
         0,
-        2,
-        2,
-        2,
-        2,
         1,
+        0,
         2,
+        0,
+        2,
+        2,
+        0,
+        2,
+        2,
+        0,
         2,
         1
       ],
@@ -588,7 +636,11 @@
         0.5,
         0.5,
         0.5
-      ]
+      ],
+      "schema_version": 3,
+      "bone_face": {},
+      "body": {},
+      "makeup_values": {}
     },
     {
       "id": "coord_knit",
@@ -649,13 +701,17 @@
       "slots": [
         1,
         0,
+        0,
+        0,
         1,
+        0,
         1,
+        0,
+        0,
         1,
         1,
         0,
         1,
-        0,
         0
       ],
       "makeup": {
@@ -681,7 +737,11 @@
         0.5,
         0.5,
         0.5
-      ]
+      ],
+      "schema_version": 3,
+      "bone_face": {},
+      "body": {},
+      "makeup_values": {}
     },
     {
       "id": "coord_coat",
@@ -742,12 +802,16 @@
       "slots": [
         2,
         1,
+        0,
+        0,
         2,
+        0,
         1,
-        2,
         2,
         0,
         2,
+        2,
+        0,
         2,
         0
       ],
@@ -774,8 +838,13 @@
         0.5,
         0.5,
         0.5
-      ]
+      ],
+      "schema_version": 3,
+      "bone_face": {},
+      "body": {},
+      "makeup_values": {}
     }
   ],
-  "morph_values_note": "与 morph_keys 顺序一致，供 Unity JsonUtility 读取（Dictionary 无法直接反序列化）"
+  "morph_values_note": "与 morph_keys 顺序一致，供 Unity JsonUtility 读取（Dictionary 无法直接反序列化）",
+  "schema_version": 3
 }

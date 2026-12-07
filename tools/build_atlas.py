@@ -150,6 +150,12 @@ def build_atlas(card, face_src, kind_override=None):
     hair_rgb = shade(col(card.get("hair", [38, 29, 25])), 1.0)
     gloss = float(card.get("gloss", 0.35))
     slots = card.get("slots", [1, 0, 1, 1, 1, 0, 0, 0, 0, 0])
+    # v0.7.0：14 槽（Frever 衣柜分类），按 key 取值而不是旧 10 槽下标
+    schema = json.load(open(os.path.join(ROOT, "assets", "config", "avatar_schema.json"), encoding="utf-8"))
+    slot_keys = [str(s["k"]) for s in schema["wardrobe_slots"]]
+    S = {k: (int(slots[i]) if i < len(slots) else 0) for i, k in enumerate(slot_keys)}
+    def sv(k):
+        return int(S.get(k, 0))
     name = str(card.get("name", ""))
 
     # 布料种类按卡名/光泽挑
@@ -228,31 +234,32 @@ def build_atlas(card, face_src, kind_override=None):
     rect(img, 0, TORSO_END - 4, W, TORSO_END + 3, shade(bottom, 0.62), 0.7)
 
     # 3) 按 10 部位槽位叠加配件（数据来自 PNG 卡）
-    #    0 发型 1 帽子 2 上衣 3 下装 4 鞋 5 手套 6 眼镜 7 饰品 8 披风 9 手持
-    if int(slots[1]) > 0:   # 帽子：帽顶 + 帽檐
+    #    haircut / headwear / glasses / makeup / jacket / outfit / pants / skirt / socks /
+    #    shoes / accessory / jewelry / gloves / bodyface（Frever 14 类）
+    if sv('headwear') > 0:   # 帽饰：帽顶 + 帽檐
         hy = int(H * 0.018)
         rect(img, int(W * 0.66), hy, int(W * 0.84), hy + 44, shade(top, 0.55), 0.92)
         rect(img, int(W * 0.62), hy + 38, int(W * 0.88), hy + 50, shade(top, 0.42), 0.95)
-        if int(slots[1]) == 2:
+        if sv('headwear') == 2:
             rect(img, int(W * 0.62), hy + 50, int(W * 0.88), int(H * 0.10), shade(top, 0.5), 0.75)
-    if int(slots[6]) > 0:   # 眼镜：两片镜框 + 鼻梁
+    if sv('glasses') > 0:   # 眼镜：两片镜框 + 鼻梁
         gy = int(H * 0.072)
         for gx in (int(W * 0.722), int(W * 0.778)):
             rect(img, gx - 16, gy, gx + 16, gy + 13, (26, 28, 32), 0.85)
             rect(img, gx - 13, gy + 2, gx + 13, gy + 11, (120, 150, 170), 0.35)
         rect(img, int(W * 0.738), gy + 5, int(W * 0.762), gy + 8, (26, 28, 32), 0.9)
-    if int(slots[7]) > 0:   # 饰品：领口下方吊坠
+    if sv('jewelry') > 0 or sv('accessory') > 0:   # 首饰 / 配饰：领口吊坠
         disc(img, FX, HEAD_END + 40, 7, (196, 164, 96), 0.95)
-    if int(slots[8]) > 0:   # 披风：背面（u≈0.25）覆盖躯干
+    if sv('outfit') > 0 or sv('jacket') > 0:   # 外套 / 连体衣：背面（u≈0.25）覆盖躯干
         cx = int(W * 0.25)
-        rect(img, cx - 165, HEAD_END + 10, cx + 165, int(H * 0.60), shade(bottom, 0.88 if int(slots[8]) == 1 else 0.7), 0.9)
+        rect(img, cx - 165, HEAD_END + 10, cx + 165, int(H * 0.60), shade(bottom, 0.88 if sv('outfit') == 1 else 0.7), 0.9)
         rect(img, cx - 165, HEAD_END + 10, cx - 158, int(H * 0.60), shade(bottom, 0.5), 0.8)
         rect(img, cx + 158, HEAD_END + 10, cx + 165, int(H * 0.60), shade(bottom, 0.5), 0.8)
-    if int(slots[5]) > 0:   # 手套：两侧手部区
+    if sv('gloves') > 0:   # 手套：两侧手部区
         for ux in (0.5, 1.0):
             cx = int(W * ux) % W
             rect(img, max(0, cx - 40), int(H * 0.315), min(W, cx + 40), int(H * 0.36), shade(top, 0.7), 0.9)
-    if int(slots[9]) > 0:   # 手持：右侧细长物
+    if sv('bodyface') > 0:   # 体妆：右侧细长纹样
         cx = int(W * 0.5)
         rect(img, cx - 7, int(H * 0.33), cx + 7, int(H * 0.62), shade(shoes, 1.2), 0.85)
 
