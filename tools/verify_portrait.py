@@ -50,11 +50,15 @@ def main():
     joy_dy = grab(s, r'"joy": Vector2\([\d.]+, _vh - ([\d.]+)\)', "joy.y 偏移")
     joy_sz = grab(s, r'"joy_size": ([\d.]+)', "joy_size")
 
-    btn_x0 = grab(s, r'"btn_x0": ([\d.]+)', "btn_x0")
     btn_dy = grab(s, r'"btn_y": _vh - ([\d.]+)', "btn_y 偏移")
-    btn_w = grab(s, r'"btn_w": ([\d.]+)', "btn_w")
     btn_h = grab(s, r'"btn_h": ([\d.]+)', "btn_h")
     btn_gap = grab(s, r'"btn_gap": ([\d.]+)', "btn_gap")
+    # 按钮宽度在 GDScript 里是自适应公式；这里复现同一公式，并锁住公式本身没被改坏
+    btn_formula = r'clampf\(\(_vw - joy_r - 32\.0 - 24\.0\) / 4\.0, 110\.0, 200\.0\)'
+    assert re.search(btn_formula, s), "main.gd 里按钮自适应公式被改坏或删掉"
+    joy_r = 164.0
+    btn_x0 = joy_r + 16.0
+    btn_w = min(200.0, max(110.0, (W - joy_r - 32.0 - 24.0) / 4.0))
 
     strip_x = grab(s, r'"strip": Rect2\(([\d.]+),', "strip.x")
     strip_dy = grab(s, r'"strip": Rect2\([\d.]+, _vh - ([\d.]+)', "strip.y 偏移")
@@ -114,6 +118,11 @@ def main():
        f"{cols}×{rows}, 格 {cw:.0f}×{ch:.0f}")
     ck("相机下移让人落在上半屏", view_shift >= 0.4 and face_shift > 0,
        f"dist={cam_dist} shift={view_shift} face={face_shift}")
+    # 换到 1080 宽屏，自适应公式仍必须让四枚按钮落在屏内且铺开
+    bw1080 = min(200.0, max(110.0, (1080.0 - joy_r - 32.0 - 24.0) / 4.0))
+    ck("1080 宽屏按钮仍自适应且不越界",
+       btn_x0 + 4 * bw1080 + 3 * btn_gap <= 1080.0 and bw1080 > btn_w,
+       f"720宽 btn_w={btn_w:.0f} → 1080宽 btn_w={bw1080:.0f}")
 
     print("=== 竖屏布局校验（720×1280） ===")
     for n, ok, d in checks:

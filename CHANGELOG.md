@@ -8,7 +8,7 @@
 - **方向三处**：`project.godot` `window/handheld/orientation=1`、`export_presets.cfg` `screen/orientation=1`、`main.gd` `DisplayServer.SCREEN_PORTRAIT`；视口基准 `720×1280`
 - **新增 `_layout()` 统一布局表**：所有 UI 坐标一处发，`_relayout()` 旋转时全量重算；横屏设备自动降级回 v1.0 布局，不崩
 - **HUD**：短文案 + `autowrap` + 688px toast；FPS/状态栏自适应
-- **摇杆** `(24, _vh-190)`；**四枚功能键** 摇杆右侧并排 124×60（原 82×58）
+- **摇杆** `(24, _vh-190)`；**四枚功能键** 摇杆右侧并排 125×60（自适应 110~200）（原 82×58）
 - **编辑面板**：左侧 310px 抽屉改下半屏 696×666，上半屏 40% 仍看得到模特；捏脸特写正好配 `_portrait`
 - **卡片条**：单行 8 张（每张 ~84px 点不准）改 **2 行 × 4 列 `GridContainer`**（158×94）；`_card_index_at()` 改二维命中并排除格间空隙
 - **相机**：`cam_dist 5.8→4.6`，相机与注视点**同步下移 0.62m**（纯平移、零透视畸变）让人落在上半屏；捏脸特写单独 `face_shift=0.34`

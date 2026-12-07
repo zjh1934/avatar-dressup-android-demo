@@ -121,10 +121,14 @@ func _is_portrait_screen() -> bool:
 
 func _layout() -> Dictionary:
 	if _is_portrait_screen():
+		# 按钮按「摇杆右侧到屏幕右边」的可用宽度自适应，
+		# 720 宽时约 125，1080 宽时封顶 200，不会在宽屏上挤成一小撮。
+		var joy_r: float = 164.0
+		var bw: float = clampf((_vw - joy_r - 32.0 - 24.0) / 4.0, 110.0, 200.0)
 		return {
 			"joy": Vector2(24.0, _vh - 190.0),
 			"joy_size": 140.0,
-			"btn_x0": 180.0, "btn_y": _vh - 170.0, "btn_w": 124.0, "btn_h": 60.0, "btn_gap": 8.0,
+			"btn_x0": joy_r + 16.0, "btn_y": _vh - 170.0, "btn_w": bw, "btn_h": 60.0, "btn_gap": 8.0,
 			"strip": Rect2(16.0, _vh - 430.0, _vw - 32.0, 220.0),
 			"cols": 4, "rows": 2, "card_gap": 8.0, "card_head": 24.0,
 			"panel": Rect2(12.0, _vh * 0.40, _vw - 24.0, _vh * 0.52),
