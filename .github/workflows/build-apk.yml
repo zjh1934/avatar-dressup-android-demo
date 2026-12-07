@@ -190,7 +190,7 @@ jobs:
             echo "::error::PNG 人物卡/服装卡衣橱没有构建成功"
             exit 1
           fi
-          if ! grep -q '\[CARD\] activated=0' runtime.log; then
+          if ! grep -q '\[OUTFIT\] card=0' runtime.log; then
             echo "::error::点卡没有触发角色重建（读卡重建链路断了）"
             exit 1
           fi
@@ -207,11 +207,11 @@ jobs:
               echo "::error::开源内核集成层没有跑起来: $tag"
               exit 1
             fi
+          done
           if ! grep -q 'passed=8' runtime.log; then
             echo "::error::换装自检未通过：8 张卡没有全部换上 atlas"
             exit 1
           fi
-          done
           if [ "$RC" != "0" ]; then
             echo "::error::Godot 退出码异常 RC=$RC"
             exit 1
