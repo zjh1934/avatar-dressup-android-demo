@@ -46,7 +46,15 @@ CI 另强校验 `orientation=1` ×2、viewport `720×1280`、运行时 `[LAYOUT]
 
 人能跑跳跳舞（8 段骨骼动画）、衣服贴身、脸能捏、6 档肤色 + 3 档皮肤纹理。评估结论：AnatomyForge 里的 BodyParts3D 解剖分片和 `human-base.glb` 都不能直接当主角，但其 66 骨骼标准牵出了 CC0 动作库。详见 [docs/人体模型评估与方案.md](docs/人体模型评估与方案.md)。
 
-### 边界
+#
+### Unity 子工程也同步了
+
+仓库里的 `unity/` 是另一套独立验证壳，原本也锁死横屏。这轮一并改了
+`BuildAndroid.cs` → `UIOrientation.Portrait`、`ThirdPersonAvatarController.cs` 的竖屏触摸分区与相机下移、
+`CardWardrobeUIController.cs` 卡片栏改 2 行 4 列 `GridLayoutGroup`、`SETUP.md` 参考分辨率 720×1280。
+**诚实边界**：`unity/` 的 C# 未在 Unity 内编译验证，直链 APK 仍是 Godot 工程产物。
+
+## 边界
 
 - 布局图是**静态计算示意**，不是真机截图；20:9 等比例会按实际 `_vw/_vh` 重算，数值略有浮动。
 - 刘海屏 / 挖孔屏安全区未单独处理，顶部 HUD 从 y=8 起，极少数机型可能被状态栏压到。

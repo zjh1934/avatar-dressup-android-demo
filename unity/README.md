@@ -25,9 +25,9 @@ I 社（AI 少女 / PlayHome / 恋活 / HS2）用 Unity，人物卡是 **PNG + �
 | `Scripts/AvatarCardCodec.cs` | 扫描 PNG chunk 读 `tEXt:avatarcard`，base64 → JSON → 结构体；`cards.json` 明文回退 |
 | `Scripts/CardWardrobeUIController.cs` | 底部卡片栏；点人物卡全重建，点服装卡保留脸型；选中高亮 + toast + 状态栏 |
 | `Scripts/AvatarCustomizer.cs` | `ApplyCard()`：17 组 BlendShape 权重 → 肤色/发色/瞳色/妆容 → 10 部位服装颜色与光泽；共享骨架模块化换装；捏脸数据只存本机 |
-| `Scripts/ThirdPersonAvatarController.cs` | 横屏第三人称漫游 |
+| `Scripts/ThirdPersonAvatarController.cs` | 竖屏第三人称漫游（底部摇杆 / 上半屏转视角） |
 | `Scripts/AvatarCardData.cs` | 卡片 ScriptableObject（编辑器里配卡） |
-| `Editor/BuildAndroid.cs` | 命令行固定包名 / 签名 / 横屏出包 |
+| `Editor/BuildAndroid.cs` | 命令行固定包名 / 签名 / 竖屏出包 |
 | `StreamingAssets/Cards/` | 8 张带数据的 PNG + `cards.json` |
 
 **关键**：卡不是「换张图」。`CardWardrobeUIController.ActivateCard()` 从同一张 PNG 解出数据 → `AvatarCustomizer.ApplyCard()` 把整套 morph 权重、颜色、部位状态写回角色，卡面只是封面。

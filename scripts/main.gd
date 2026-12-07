@@ -618,7 +618,7 @@ var _thermal_low_s := 0.0
 var _sun: DirectionalLight3D
 var _we: WorldEnvironment
 
-# ---------------------------------------------------------------- 横屏 UI
+# ---------------------------------------------------------------- UI 辅助
 var _card_strip: PanelContainer
 var _card_rect := Rect2()
 var _card_w := 88.0

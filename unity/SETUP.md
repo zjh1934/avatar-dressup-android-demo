@@ -29,7 +29,7 @@ Unity Hub → New Project → 选 **3D (URP)** 模板 → 名字 `AvatarDressUp`
    - 点**人物卡** = 连脸型一起重建；点**服装卡** = 只换搭配、脸型保留；
    - 若 PNG 元数据读取失败，`AvatarCardCodec` 会自动回退读同目录 `cards.json`。
    - `Assets/StreamingAssets/Atlases/atlas_<id>.png` 是贴身写实服装贴图，`ApplyCardWithAtlas()` 读卡后异步赋给人体材质；角色须按圆柱 UV 展开（见 `assets/art/README.md`）。
-7. **横屏**：Canvas Scaler 设 `Scale With Screen Size`，参考分辨率 **1280×720**。
+7. **竖屏**：Canvas Scaler 设 `Scale With Screen Size`，参考分辨率 **720×1280**；卡片栏 2 行 4 列。
 
 点 Play：左半屏拖动走动、右半屏拖动转视角、底部点卡**整个人换样**、捏脸滑条驱动 morph（不是整体缩放）。Console 里应看到 `[CARDS] loaded=8` 与 `[CARD] activated=0 ...`。
 
@@ -63,7 +63,7 @@ Unity -batchmode -quit -projectPath . \
   -keystore /path/to/android/debug.keystore
 ```
 
-脚本会**强制写死**包名、横屏、ARM64、版本号，防止漂移。
+脚本会**强制写死**包名、竖屏（`UIOrientation.Portrait`）、ARM64、版本号，防止漂移。
 
 ## 5. 为什么 Release 直链上不是这个包
 
@@ -72,7 +72,7 @@ GitHub Actions 的公共 runner 没有 Unity/团结引擎 license 激活文件�
 ## 6. 验收清单
 
 - [ ] 装新包不提示「签名冲突」、不用卸载
-- [ ] 进游戏自动横屏，旋转手机不变竖屏
+- [ ] 进游戏自动竖屏，卡片栏两行四列、按钮单手可达
 - [ ] 底部能看到 8 张 PNG 人物卡/服装卡，点一张 3D 角色立刻变
 - [ ] 捏脸滑条拖动时脸真的变形（morph 顶点位移，不是整体缩放）
 - [ ] 走动时四肢摆动，静止有待机动作

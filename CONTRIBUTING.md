@@ -8,14 +8,14 @@
 
 1. `export_presets.cfg` 里的 `package/unique_name` — 改了用户就得卸载重装。
 2. `android/debug.keystore` — 换了签名同样要卸载。CI 会强校验。
-3. `screen/orientation=0` 与 `project.godot` 的横屏设置 — 这一版就是横屏。
+3. `screen/orientation=1` 与 `project.godot` 的竖屏设置、`viewport 720×1280` — 这一版就是竖屏，改方向必须同步 `scripts/main.gd` 的 `_layout()`。
 4. `assets/cards/*.png` 里 `tEXt:avatarcard` 的数据结构与 `cards.json` 的 `morph_keys` 顺序 — 改了旧卡就读不出来；新增字段请同步 `tools/build_cards.py`、`AvatarCardCodec.cs` 和两份 README。
 
 要改版本，只改 `package/version/name` 和 `RELEASE_NOTES.md`，**不要改 tag `v0.1.0` 和 APK 文件名**（直链要永久不变）。
 
 ## 能直接提的
 
-- 骨骼动画切换、摇杆手感、装备穿模、横屏 UI 在某分辨率下错位
+- 骨骼动画切换、摇杆手感、装备穿模、竖屏 UI 在某分辨率下错位
 - **卡片点击命中偏移**、读卡后颜色/部位没变、人物卡与服装卡语义混淆
 - 捏脸滑条、妆容细项、10 个部位槽位的交互问题
 - 中端机掉帧 / 发热的具体机型与复现步骤
@@ -33,9 +33,9 @@
 python3 tools/build_human_glb.py
 python3 -c "import json; d=json.load(open('assets/models/human_meta.json')); assert len(d['blend_shapes'])>=30"
 
-# Godot 4.3 打开项目，Run 一次，确认横屏、真人会动、捏脸能变形
+# Godot 4.3 打开项目，Run 一次，确认竖屏、真人会动、捏脸能变形
 godot --headless --path . --editor --quit
-godot --headless --path . --quit-after 90          # 看 [SMOKE] / [HUMAN] 日志
+godot --headless --path . --quit-after 90          # 看 [LAYOUT] / [SMOKE] / [ANIM] 日志
 godot --headless --path . --export-debug "Android" /tmp/test.apk
 ```
 

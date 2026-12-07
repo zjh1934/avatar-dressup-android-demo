@@ -102,7 +102,7 @@
 
 [Release 页](https://github.com/zjh1934/avatar-dressup-android-demo/releases/tag/v0.1.0) · [CI 构建记录](https://github.com/zjh1934/avatar-dressup-android-demo/actions)
 
-安卓 5.0+ / arm64，自动横屏，无联网、无登录、无 Google Play。
+安卓 5.0+ / arm64，自动竖屏，无联网、无登录、无 Google Play。
 
 > **只卸载这一次**：最早期 WebView 竖屏原型是 CI 临时签名，装过它要先卸一次；从引擎版起每次出包直接覆盖安装。
 
@@ -206,7 +206,7 @@ CI 每次都做：
 
 ## 验收口径
 
-- 覆盖安装不提示签名冲突、不用卸载；进游戏自动横屏
+- 覆盖安装不提示签名冲突、不用卸载；进游戏自动竖屏
 - **画面里是穿衣服的真人，不再是方块**；城市是写实街景与立面
 - 底部点任意一张卡，衣服/配色/配件立刻换样，有 toast 和状态栏反馈
 - 点人物卡连脸一起换、点服装卡脸不变

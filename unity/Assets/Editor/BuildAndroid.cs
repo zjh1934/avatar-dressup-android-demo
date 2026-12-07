@@ -10,7 +10,7 @@ namespace AvatarDressUp.Editor
     /// 命令行一键出包（本机有 Unity / 团结引擎 license 时）：
     ///   Unity -batchmode -quit -projectPath . -executeMethod AvatarDressUp.Editor.BuildAndroid.Perform -outputPath avatar.apk
     ///
-    /// 关键：包名与签名在这里写死，保证覆盖安装不卸载；横屏、ARM64 同样锁死。
+    /// 关键：包名与签名在这里写死，保证覆盖安装不卸载；竖屏、ARM64 同样锁死。
     /// GitHub Actions 无法无 license 自动出 Unity 包，所以这一步在你本机跑。
     /// </summary>
     public static class BuildAndroid
@@ -29,7 +29,7 @@ namespace AvatarDressUp.Editor
             PlayerSettings.bundleVersion = VersionName;
             PlayerSettings.Android.bundleVersionCode = VersionCode;
             PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, PackageName);
-            PlayerSettings.defaultScreenOrientation = UIOrientation.LandscapeLeft;
+            PlayerSettings.defaultScreenOrientation = UIOrientation.Portrait;
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel24;
             PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevel35;

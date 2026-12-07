@@ -258,7 +258,7 @@ jobs:
           grep -E '\[LAYOUT\]|\[SMOKE\]|\[HUMAN\]|\[CARDS\]|\[OUTFIT\]|\[OUTFIT-TEST\]|\[ATLAS\]|\[ANIM\]|\[SKIN\]|\[SCHEMA\]|\[BONE\]|\[MAKEUP\]|\[BODY\]' runtime.log
           echo "冒烟测试通过：8 段动画 + 8 张卡换装 passed=8 + 37 骨骼 / 34 morph + 肤色 6 档 / 肤质 3 档"
 
-      - name: 导出横屏 debug APK
+      - name: 导出竖屏 debug APK
         run: |
           set +e
           "$GODOT_BIN" --headless --path . --export-debug "Android" avatar-dressup-demo.apk 2>&1 | tee export.log

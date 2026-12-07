@@ -3,7 +3,7 @@ using UnityEngine;
 namespace AvatarDressUp
 {
     /// <summary>
-    /// 横屏第三人称漫游：左半屏虚拟摇杆走动，右半屏拖动转视角。
+    /// 竖屏第三人称漫游：底部左侧摇杆走动，上半屏拖动转视角。
     /// GTA 式自由移动的最小实现；正式项目建议换成 Cinemachine + 新输入系统。
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
@@ -14,7 +14,8 @@ namespace AvatarDressUp
         public float walkSpeed = 2.1f;
         public float runSpeed = 3.4f;
         public float turnSpeed = 0.005f;
-        public float distance = 5.8f;
+        public float distance = 4.6f;
+        public float viewShift = 0.62f;   // 相机与注视点同步下移，人落在 3D 视口上部
         public float pitch = 0.26f;
 
         float _yaw = 0.35f;
@@ -30,7 +31,7 @@ namespace AvatarDressUp
         {
             _cc = GetComponent<CharacterController>();
             if (animator == null) animator = GetComponent<Animator>();
-            _joyCenter = new Vector2(Screen.width * 0.09f, Screen.height * 0.82f);
+            _joyCenter = new Vector2(Screen.width * 0.13f, Screen.height * 0.09f);
         }
 
         void Update()
@@ -48,9 +49,10 @@ namespace AvatarDressUp
             {
                 if (t.phase == TouchPhase.Began)
                 {
-                    if (t.position.x < Screen.width * 0.42f && t.position.y < Screen.height * 0.42f)
+                    // 竖屏：底部 22% 且左侧 30% 是摇杆；上半屏(从下算 36%~92%)才转视角
+                    if (t.position.x < Screen.width * 0.30f && t.position.y < Screen.height * 0.22f)
                         _joyFinger = t.fingerId;
-                    else if (t.position.x > Screen.width * 0.42f)
+                    else if (t.position.y > Screen.height * 0.36f && t.position.y < Screen.height * 0.92f)
                     {
                         _lookFinger = t.fingerId;
                         _lastLook = t.position;
@@ -59,7 +61,7 @@ namespace AvatarDressUp
                 else if (t.phase == TouchPhase.Moved || t.phase == TouchPhase.Stationary)
                 {
                     if (t.fingerId == _joyFinger)
-                        _move = Vector2.ClampMagnitude((t.position - _joyCenter) / (Screen.width * 0.09f), 1f);
+                        _move = Vector2.ClampMagnitude((t.position - _joyCenter) / (Screen.width * 0.08f), 1f);
                     else if (t.fingerId == _lookFinger)
                     {
                         _yaw -= (t.position.x - _lastLook.x) * turnSpeed;
@@ -93,7 +95,7 @@ namespace AvatarDressUp
 
             if (followCamera != null)
             {
-                var target = transform.position + Vector3.up * 1.15f;
+                var target = transform.position + Vector3.up * (1.15f - viewShift);
                 float horiz = distance * Mathf.Cos(pitch);
                 followCamera.transform.position = target + new Vector3(
                     Mathf.Sin(_yaw) * horiz, Mathf.Sin(pitch) * distance + 0.45f, Mathf.Cos(_yaw) * horiz);

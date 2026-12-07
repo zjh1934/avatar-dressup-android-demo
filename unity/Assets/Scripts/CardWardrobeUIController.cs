@@ -24,7 +24,7 @@ namespace AvatarDressUp
         public Text statusText;                 // 可选：顶部当前角色 / 搭配
         public Text toastText;                  // 可选：点卡后的可见反馈
 
-        [Header("卡片栏（留空自动在横屏底部生成）")]
+        [Header("卡片栏（留空自动在竖屏底部生成 2 行 4 列）")]
         public RectTransform cardRoot;
         public Vector2 cardSize = new Vector2(92, 140);
         public Color selectedBorder = new Color(0.56f, 0.89f, 0.75f, 1f);
@@ -49,6 +49,7 @@ namespace AvatarDressUp
             LoadCards();
             BuildCards();
             yield return null;
+            FitGrid();
             Refresh();
             if (_cards.Count > 0) ActivateCard(0);
         }
@@ -79,21 +80,34 @@ namespace AvatarDressUp
             var go = new GameObject("CardWardrobe", typeof(RectTransform), typeof(Image));
             go.transform.SetParent(canvas.transform, false);
             var rt = (RectTransform)go.transform;
-            rt.anchorMin = new Vector2(0.14f, 0.02f);
-            rt.anchorMax = new Vector2(0.72f, 0.26f);
+            // 竖屏：底部 16%~34%（从下算），全宽，对应 Godot 版 850~1070
+            rt.anchorMin = new Vector2(0.02f, 0.16f);
+            rt.anchorMax = new Vector2(0.98f, 0.34f);
             rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
             go.GetComponent<Image>().color = new Color(0.04f, 0.07f, 0.10f, 0.88f);
 
-            var content = new GameObject("Content", typeof(RectTransform), typeof(HorizontalLayoutGroup));
+            var content = new GameObject("Content", typeof(RectTransform), typeof(GridLayoutGroup));
             content.transform.SetParent(go.transform, false);
             var crt = (RectTransform)content.transform;
             crt.anchorMin = Vector2.zero; crt.anchorMax = Vector2.one;
             crt.offsetMin = new Vector2(8, 22); crt.offsetMax = new Vector2(-8, -6);
-            var layout = content.GetComponent<HorizontalLayoutGroup>();
-            layout.spacing = 6;
-            layout.childControlWidth = true; layout.childControlHeight = true;
-            layout.childForceExpandWidth = true; layout.childForceExpandHeight = true;
+            var layout = content.GetComponent<GridLayoutGroup>();
+            layout.spacing = new Vector2(8, 8);
+            layout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            layout.constraintCount = 4;
+            layout.cellSize = new Vector2(150, 88);   // Start 里按实际 rect 重算
+            layout.childAlignment = TextAnchor.MiddleCenter;
             return crt;
+        }
+
+        void FitGrid()
+        {
+            if (cardRoot == null) return;
+            var g = cardRoot.GetComponent<GridLayoutGroup>();
+            if (g == null) return;
+            float w = cardRoot.rect.width, h = cardRoot.rect.height;
+            if (w < 10f || h < 10f) return;
+            g.cellSize = new Vector2((w - 24f) / 4f, (h - 30f) / 2f);
         }
 
         void BuildCards()
