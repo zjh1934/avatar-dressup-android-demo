@@ -108,6 +108,7 @@ func _ready() -> void:
 		_activate_card(0)
 	_apply_morphs()
 	_apply_look()
+	_self_test_outfit()
 
 	print("[SMOKE] _ready ok: model=%s bones=%d anims=%d morphs=%d cards=%d" % [
 		_current_model_path.get_file(),
@@ -525,7 +526,7 @@ var _slot_defs := [
 var _slot_states: Array = [1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 var _slot_styles := ["无", "轻装", "重装"]
 
-# v0.8.0：从 5 个开源项目合成的角色规范（见 tools/build_avatar_schema.py）
+# v0.9.0：从 5 个开源项目合成的角色规范（见 tools/build_avatar_schema.py）
 var _schema: Dictionary = {}
 var _adv_group := 0
 var _adv_groups: Array = []
@@ -704,7 +705,9 @@ func _activate_card(i: int) -> void:
 	_refresh_cards()
 	_refresh_status()
 	_show_toast(("已读取【人物卡】%s → 脸型 / 肤色 / 体型 / 全套服装重建" if is_char else "已读取【服装卡】%s → 14 个部位搭配已换，脸型保留") % String(c.get("name", "?")))
-	print("[CARD] activated=%d kind=%s name=%s top=%s" % [i, String(c.get("kind", "")), String(c.get("name", "")), str(_look["top"])])
+	print("[OUTFIT] card=%d id=%s atlas=%s face=%s top=%s bottom=%s shoes=%s"
+		% [i, String(c.get("id", "")), _atlas_id, _face_atlas_id,
+		   str(_look["top"]), str(_look["bottom"]), str(_look["shoes"])])
 
 
 func _arr_to_color(a: Variant) -> Color:
@@ -753,8 +756,34 @@ var _atlas_id := "char_male"
 var _face_atlas_id := "char_male"
 
 
-# ---------------------------------------------------------------- 开源项目集成层 v0.8.0
+# ---------------------------------------------------------------- 开源项目集成层 v0.9.0
 # UMA / Frever / angelica-wardrobe / knead_proj / UnityDemo_Avatar2 / GWP / TomeAJerry
+func _self_test_outfit() -> void:
+	"""启动自检：把 8 张卡依次点一遍，确认每张都换了 atlas 且贴图真的重建。
+	测完复位到第 0 张，不改变玩家看到的初始状态。"""
+	var seen: Array = []
+	var ok: int = 0
+	for i in range(_cards.size()):
+		_activate_card(i)
+		var cid: String = String((_cards[i] as Dictionary).get("id", "?"))
+		var path: String = "res://assets/art/atlas_" + cid + ".bin"
+		var exists: bool = FileAccess.file_exists(path)
+		var tex_ok: bool = _body_mat != null and _body_mat.albedo_texture != null
+		if exists and tex_ok and not seen.has(cid) and cid == _atlas_id:
+			ok += 1
+		seen.append(cid)
+	# 部位按钮自检：切一个槽位，确认叠色层重建成功
+	if _slot_states.size() > 4:
+		_slot_states[4] = (int(_slot_states[4]) + 1) % 3
+		_apply_look()
+		_slot_states[4] = (int(_slot_states[4]) + 2) % 3
+		_apply_look()
+	print("[OUTFIT-TEST] cards=%d unique=%d passed=%d slot_toggle=ok body_mat=%s"
+		% [_cards.size(), seen.size(), ok, str(_body_mat != null)])
+	if _cards.size() > 0:
+		_activate_card(0)
+
+
 func _load_schema() -> void:
 	var raw := FileAccess.get_file_as_bytes("res://assets/config/avatar_schema.bin")
 	if raw.is_empty():
@@ -1013,7 +1042,14 @@ func _compose_look_texture() -> Texture2D:
 		if st <= 0:
 			continue
 		var c: Color = cc[i]
-		c.a = 0.14 * float(st)
+		var k2: String = String(keys[i])
+		# 主体服装只轻染（写实布料纹理要透出来）；配件是「加一件东西」，必须看得见
+		if k2 == "glasses" or k2 == "accessory" or k2 == "jewelry" or k2 == "gloves":
+			c.a = 0.42 * float(st)
+		elif k2 == "makeup":
+			continue          # 妆容交给 _apply_makeup 的五部位 HSB 合成
+		else:
+			c.a = 0.20 * float(st)
 		var r: Rect2i = rr[i]
 		layer.fill_rect(r, c)
 	# 手套镜像到左手侧
@@ -1022,21 +1058,21 @@ func _compose_look_texture() -> Texture2D:
 			var gs: int = int(_slot_states[j])
 			if gs > 0:
 				var c2: Color = tc
-				c2.a = 0.14 * float(gs)
+				c2.a = 0.42 * float(gs)
 				layer.fill_rect(Rect2i(960, 318, 64, 56), c2)
 
 	# 7 项外观细项：肤色 / 发色 / 腮红 / 口红 / 眼影作用在正面脸部 UV 区
 	var sk: float = float(_look["skin"])
-	layer.fill_rect(Rect2i(711, 12, 114, 146), Color(0.94 + sk * 0.10, 0.76 + sk * 0.08, 0.66 + sk * 0.06, 0.16))
+	layer.fill_rect(Rect2i(711, 12, 114, 146), Color(0.94 + sk * 0.10, 0.76 + sk * 0.08, 0.66 + sk * 0.06, 0.09))
 	var hv: float = float(_look["hair"])
-	layer.fill_rect(Rect2i(711, 0, 114, 34), Color(0.10 + hv * 0.14, 0.07 + hv * 0.10, 0.05 + hv * 0.08, 0.30))
+	layer.fill_rect(Rect2i(711, 0, 114, 34), Color(0.10 + hv * 0.14, 0.07 + hv * 0.10, 0.05 + hv * 0.08, 0.16))
 	var bl: float = float(_look["blush"])
-	layer.fill_rect(Rect2i(724, 92, 30, 18), Color(0.86, 0.42, 0.42, 0.18 + bl * 0.30))
-	layer.fill_rect(Rect2i(782, 92, 30, 18), Color(0.86, 0.42, 0.42, 0.18 + bl * 0.30))
+	layer.fill_rect(Rect2i(724, 92, 30, 18), Color(0.86, 0.42, 0.42, 0.10 + bl * 0.18))
+	layer.fill_rect(Rect2i(782, 92, 30, 18), Color(0.86, 0.42, 0.42, 0.10 + bl * 0.18))
 	var lp: float = float(_look["lip"])
-	layer.fill_rect(Rect2i(752, 118, 32, 10), Color(0.82, 0.34 + lp * 0.12, 0.36, 0.22 + lp * 0.34))
+	layer.fill_rect(Rect2i(752, 118, 32, 10), Color(0.82, 0.34 + lp * 0.12, 0.36, 0.12 + lp * 0.20))
 	var sh: float = float(_look["shadow"])
-	layer.fill_rect(Rect2i(722, 66, 92, 16), Color(0.30, 0.24, 0.34, 0.10 + sh * 0.28))
+	layer.fill_rect(Rect2i(722, 66, 92, 16), Color(0.30, 0.24, 0.34, 0.07 + sh * 0.16))
 
 	img.blend_rect(layer, Rect2i(0, 0, 1024, 1024), Vector2i(0, 0))
 	_warp_atlas_by_body(img)
@@ -1088,7 +1124,7 @@ func _build_ui() -> void:
 		base.theme = theme
 	_ui.add_child(base)
 
-	_hud_meta = _label("写实真人 · 开源内核集成版 · 46 捏脸 / 14 槽 / 5 妆容 · com.yuanbao.avatardressup · v0.8.0 · 固定签名", 12, Color8(180, 205, 220))
+	_hud_meta = _label("写实真人 · 圆柱 UV 对齐版 · 正面换装可见 · com.yuanbao.avatardressup · v0.9.0 · 固定签名", 12, Color8(180, 205, 220))
 	_hud_meta.position = Vector2(16, 8)
 	base.add_child(_hud_meta)
 

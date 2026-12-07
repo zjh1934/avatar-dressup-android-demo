@@ -138,6 +138,7 @@ jobs:
           assert d['vertices'] == 13380 and d['triangles'] == 26756, '真人网格数据异常'
           print('  写实人体元数据: %d verts / %d tris / %d morphs / %d bones (face %d)'
                 % (d['vertices'], d['triangles'], len(d['blend_shapes']), len(d['bones']), len(d['face_bones'])))
+          python3 tools/verify_outfit.py
           s = json.load(open('assets/config/avatar_schema.json'))
           assert s['face_slider_count'] >= 40, '捏脸滑条丢失'
           assert s['wardrobe_slot_count'] == 14, 'Frever 14 槽丢失'
@@ -199,18 +200,22 @@ jobs:
             echo "::error::贴身写实服装 atlas 没有合成成功（方块人又回来了）"
             exit 1
           fi
-          for tag in '\[SCHEMA\]' '\[BONE\]' '\[MAKEUP\]' '\[BODY\]'; do
+          for tag in '\[SCHEMA\]' '\[BONE\]' '\[MAKEUP\]' '\[BODY\]' '\[OUTFIT-TEST\]'; do
             if ! grep -q "$tag" runtime.log; then
               echo "::error::开源内核集成层没有跑起来: $tag"
               exit 1
             fi
+          if ! grep -q 'passed=8' runtime.log; then
+            echo "::error::换装自检未通过：8 张卡没有全部换上 atlas"
+            exit 1
+          fi
           done
           if [ "$RC" != "0" ]; then
             echo "::error::Godot 退出码异常 RC=$RC"
             exit 1
           fi
-          grep -E '\[SMOKE\]|\[HUMAN\]|\[CARDS\]|\[CARD\]|\[ATLAS\]|\[SCHEMA\]|\[BONE\]|\[MAKEUP\]|\[BODY\]' runtime.log
-          echo "冒烟测试通过：37 骨骼真人加载、34 morph + 46 骨骼捏脸、14 槽、5 妆容、体型驱动衣服、atlas 合成"
+          grep -E '\[SMOKE\]|\[HUMAN\]|\[CARDS\]|\[OUTFIT\]|\[OUTFIT-TEST\]|\[ATLAS\]|\[SCHEMA\]|\[BONE\]|\[MAKEUP\]|\[BODY\]' runtime.log
+          echo "冒烟测试通过：8 张卡换装自检 passed=8、37 骨骼、34 morph、14 槽、5 妆容、atlas 合成"
 
       - name: 导出横屏 debug APK
         run: |
@@ -360,7 +365,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.1.0
-          name: v0.1.0 · 美术打磨版（写实定妆照 + CC0 PBR 贴图）
+          name: v0.1.0 · 换装修复版（圆柱 UV 对齐 / 8 套可辨）
           body_path: RELEASE_NOTES.md
           files: avatar-dressup-demo.apk
           draft: false

@@ -36,15 +36,16 @@ os.makedirs(OUT, exist_ok=True)
 RNG = np.random.default_rng(20261207)
 
 # 8 张卡 ↔ 定妆照 ↔ CC0 布料 ↔ 主色
+# (卡片 id, 定妆照, CC0 布料, 上衣主色, 下装主色, 鞋色, 款式, 中文名)
 SETS = [
-    ("char_male",     "male",            "denim_fabric",     (46, 56, 68),   "都市·男"),
-    ("char_alt",      "character_master","caban",            (60, 76, 92),   "都市·女"),
-    ("coord_trench",  "trench",          "denim_fabric_04",  (62, 66, 72),   "炭灰风衣"),
-    ("coord_hoodie",  "hoodie",          "cotton_jersey",    (184, 72, 52),  "周末卫衣"),
-    ("coord_field",   "field",           "caban",            (76, 107, 74),  "户外夹克"),
-    ("coord_leather", "leather",         "floral_jacquard",  (24, 26, 30),   "夜行黑"),
-    ("coord_knit",    "knit",            "curly_teddy_natural",(230,214,189),"奶油针织"),
-    ("coord_coat",    "coat",            "crepe_satin",      (140, 58, 48),  "暖冬大衣"),
+    ("char_male",     "male",             "denim_fabric",       (68, 104, 148),(42, 52, 68),(28, 30, 34), "denim",   "都市·男"),
+    ("char_alt",      "character_master", "caban",              (226, 214, 192),(52, 58, 66),(28, 30, 34),"blazer",  "都市·女"),
+    ("coord_trench",  "trench",           "caban",              (132, 150, 176),  (38, 42, 48), (20, 22, 26), "blazer",  "炭灰风衣"),
+    ("coord_hoodie",  "hoodie",           "cotton_jersey",      (184, 72, 52), (62, 66, 72), (228, 226, 220),"hoodie","周末卫衣"),
+    ("coord_field",   "field",            "caban",              (76, 107, 74), (150, 136, 104),(58, 44, 34),"field",  "户外夹克"),
+    ("coord_leather", "leather",          "floral_jacquard",    (24, 26, 30),  (24, 26, 30), (18, 18, 20), "leather", "夜行黑"),
+    ("coord_knit",    "knit",             "curly_teddy_natural",(230, 214, 189),(168, 168, 162),(232, 226, 214),"knit","奶油针织"),
+    ("coord_coat",    "coat",             "crepe_satin",        (214, 92, 72), (34, 34, 38), (22, 20, 22), "coat",    "暖冬大衣"),
 ]
 
 # ------------------------------------------------------------------ 通用工具
@@ -175,7 +176,7 @@ def fabric_base(name, w, h, rgb):
         for yy in range(0, h, th):
             for xx in range(0, w, tw):
                 canvas.paste(t, (xx, yy))
-        return tint(lut(canvas), rgb, 0.34)
+        return tint(lut(canvas), rgb, 0.46)
     # 代码画兜底：斜纹 + 噪声
     yy, xx = np.mgrid[0:h, 0:w]
     twill = np.sin((xx * 0.16 + yy * 0.09)) * 0.5 + 0.5
@@ -221,62 +222,241 @@ def draw_garment(img, style, rgb):
 
 
 # ------------------------------------------------------------------ 单张 atlas
-def _tile_strip(a, y0, y1, x0, x1, w, h, tile=256):
-    """从定妆照正中央裁一条「纯衣服」窄条（不含背景），
-    保持比例缩到 tile 宽后横向平铺，避免拉伸糊掉，也不会带进街景黑块。"""
+def _photo_band(a, y0, y1, w, h):
+    """从定妆照裁一条 y 带，横向放大铺满 w；保留照片里的布料光影与褶皱。"""
     ph, pw = a.shape[:2]
-    crop = a[int(ph * y0):int(ph * y1), int(pw * x0):int(pw * x1)]
-    unit = Image.fromarray(crop, "RGB").resize((tile, h), Image.LANCZOS)
-    strip = Image.new("RGB", (w, h))
-    for x in range(0, w, tile):
-        strip.paste(unit, (x, 0))
-    return strip
+    crop = a[int(ph * y0):int(ph * y1), :]
+    return lut(Image.fromarray(crop, "RGB").resize((w, h), Image.LANCZOS))
 
 
-def build_atlas(card_id, photo_name, fabric, rgb, label):
+def dye_soft(img, rgb, amount=0.55):
+    """soft-light 染色：改色相但保留照片明暗与布料褶皱，比直接 tint 更不容易洗成色片。"""
+    solid = Image.new("RGB", img.size, tuple(int(v) for v in rgb))
+    out = soft_light(img, solid, 1.0)
+    return to_pil(to_np(img) * (1 - amount) + to_np(out) * amount)
+
+
+def _cylinder_zone(a, fabric, rgb, ay, ah, y0, y1, style, part):
+    """生成一条「绕身一圈」的 1024×ah 圆柱 UV 横条。
+
+    UV 约定（build_human_glb.py::cylinder_uv）：
+      u = 0.5 + atan2(z,x)/2π  →  正面(+Z) = 0.75 → x = 768
+      背面 = 0.25 → x = 256 ；右 = 0.5 → x = 512 ；左 = 0/1 → x = 0/1024
+    所以正面特写必须放在 x≈768，不能居中——上一版居中导致人像贴在背面，
+    正面只看到一块底色，这正是「衣服换不上」的根因。
+    """
+    W = 1024
+    base = fabric_base(fabric, W, ah, rgb)
+    # 正面窗口：x 600..936（u 0.586..0.914），中心 768
+    fx0, fx1 = 600, 936
+    fw = fx1 - fx0
+    photo = _photo_band(a, y0, y1, fw, ah)
+    photo = tint(photo, rgb, 0.42)
+    tex = fabric_base(fabric, fw, ah, rgb)
+    photo = soft_light(photo, tex, 0.34)
+    photo = dye_soft(photo, rgb, 0.58)      # 每套主色真正主导，8 套一眼可分
+    # 左右羽化融进织纹底，不留硬边
+    m = np.zeros((ah, W), np.float32)
+    m[:, fx0:fx1] = 1.0
+    m = cv2.GaussianBlur(m, (0, 0), 26)[..., None]
+    zone = blend(base, _paste_centered(base, photo, fx0), np.clip(m * 1.18, 0, 1))
+    # 背面/侧面：叠一层暗一点的织纹，模拟背光，避免整圈一个亮度
+    sh = np.ones((ah, W), np.float32)
+    for x in range(W):
+        u = x / W
+        d = abs(((u - 0.75 + 0.5) % 1.0) - 0.5)
+        sh[:, x] = 1.0 - 0.16 * min(d / 0.5, 1.0)
+    zone = to_pil(to_np(zone) * sh[..., None])
+    return zone
+
+
+def _paste_centered(base, strip, x0):
+    c = base.copy()
+    c.paste(strip, (x0, 0))
+    return c
+
+
+def _draw_face(head_bg, a, skin_rgb, hair_rgb):
+    """头部带：正面脸精确落在 x=711..825 / y=12..158，
+    与 knead_proj 五部位妆容矩形、FaceDecal、腮红/口红/眼影矩形完全对齐。
+    底色是发色→肤色的连续渐变，脸部用椭圆羽化融入，不出现方框贴片。"""
+    ph, pw = a.shape[:2]
+    W, Hh = 1024, 168
+    hair = np.array(hair_rgb, np.float32) / 255.0
+    skin = np.array(skin_rgb, np.float32) / 255.0
+    yy = np.linspace(0, 1, Hh)[:, None, None]
+    grad = hair[None, None, :] * (1 - yy) + skin[None, None, :] * yy
+    bg = np.repeat(grad, W, axis=1)
+    # 轻微左右明暗，模拟圆柱受光（正面亮、两侧暗）
+    xx = np.arange(W, dtype=np.float32) / W
+    light = 1.0 - 0.22 * np.abs(((xx - 0.75 + 0.5) % 1.0) - 0.5) / 0.5
+    bg = np.clip(bg * light[None, :, None], 0, 1)
+    head_bg = to_pil(bg)
+
+    face = Image.fromarray(
+        a[int(ph * 0.020):int(ph * 0.175), int(pw * 0.410):int(pw * 0.590)], "RGB"
+    ).resize((114, 146), Image.LANCZOS)
+    face = lut(face)
+    # 头发轮廓盖住脸顶部两角
+    d = ImageDraw.Draw(head_bg, "RGBA")
+    d.ellipse([690, -74, 846, 18], fill=tuple(hair_rgb) + (215,))
+    d.rectangle([628, 0, 700, 14], fill=tuple(hair_rgb) + (185,))
+    d.rectangle([836, 0, 900, 14], fill=tuple(hair_rgb) + (185,))
+    # 椭圆羽化贴脸
+    fm = np.zeros((Hh, W), np.float32)
+    cv2.ellipse(fm, ((769, 88), (62, 78), 0), 1.0, -1)
+    fm = cv2.GaussianBlur(fm, (0, 0), 11)[..., None]
+    tmp = head_bg.copy(); tmp.paste(face, (711, 12))
+    return blend(head_bg, tmp, np.clip(fm, 0, 1))
+
+
+def _style_details(img, style, rgb_top, rgb_bot, rgb_shoe):
+    """按款式画结构件：8 套一眼能分出来，而不是同一块布换个色。"""
+    d = ImageDraw.Draw(img, "RGBA")
+    W, H = img.size
+    cx = 768                      # 正面中心
+    dark = tuple(int(v * 0.55) for v in rgb_top) + (190,)
+    light = tuple(min(255, int(v * 1.45) + 24) for v in rgb_top) + (150,)
+    seam = (12, 14, 18, 120)
+
+    if style in ("trench", "coat"):
+        # 双排扣 + 翻领 + 腰带
+        d.polygon([(cx - 96, 168), (cx - 30, 214), (cx, 236),
+                   (cx + 30, 214), (cx + 96, 168)], fill=dark)
+        d.line([(cx - 96, 168), (cx - 30, 214), (cx, 236),
+                (cx + 30, 214), (cx + 96, 168)], fill=light, width=3, joint="curve")
+        for side in (-1, 1):
+            for i in range(3):
+                by = 250 + i * 62
+                bx = cx + side * 34
+                d.ellipse([bx - 6, by - 6, bx + 6, by + 6], fill=(18, 20, 24, 220),
+                          outline=(186, 176, 152, 170), width=2)
+        d.rectangle([600, 438, 936, 452], fill=dark)
+        d.rounded_rectangle([cx - 20, 438, cx + 20, 452], radius=3,
+                            fill=(20, 22, 26, 230), outline=(190, 178, 150, 190), width=2)
+    elif style == "hoodie":
+        # 帽绳 + 罗纹袖口 + 袋鼠兜
+        d.arc([cx - 74, 160, cx + 74, 246], 0, 180, fill=dark, width=12)
+        for side in (-1, 1):
+            d.line([(cx + side * 22, 214), (cx + side * 22, 300)], fill=(232, 228, 218, 210), width=3)
+        d.rounded_rectangle([cx - 92, 330, cx + 92, 404], radius=14, fill=(14, 16, 20, 70),
+                            outline=seam, width=3)
+    elif style == "field":
+        # 翻盖口袋 + 肩章
+        for side in (-1, 1):
+            px = cx + side * 92 - 42
+            d.rounded_rectangle([px, 268, px + 84, 322], radius=4, fill=dark, outline=light, width=2)
+            d.line([(px + 4, 278), (px + 80, 278)], fill=light, width=2)
+            d.rectangle([px + 32, 272, px + 48, 282], fill=(196, 184, 140, 200))
+        for side in (-1, 1):
+            d.rectangle([cx + side * 128 - 18, 170, cx + side * 128 + 18, 184], fill=dark)
+    elif style == "leather":
+        # 斜拉链 + 翻领 + 银扣
+        d.line([(cx - 78, 172), (cx + 46, 440)], fill=(196, 198, 204, 200), width=5)
+        d.line([(cx - 74, 172), (cx + 50, 440)], fill=(28, 30, 34, 160), width=2)
+        d.polygon([(cx - 96, 168), (cx - 24, 226), (cx - 76, 268)], fill=dark)
+        d.polygon([(cx + 96, 168), (cx + 24, 226), (cx + 76, 268)], fill=dark)
+    elif style == "knit":
+        # 麻花针织竖纹 + 纽扣
+        for x in range(604, 936, 18):
+            pts = [(x + int(6 * math.sin(y / 16 + x / 18)), y) for y in range(170, 446, 8)]
+            d.line(pts, fill=light, width=3, joint="curve")
+        for i in range(4):
+            by = 230 + i * 56
+            d.ellipse([cx - 5, by - 5, cx + 5, by + 5], fill=(150, 136, 112, 200))
+    elif style == "denim":
+        # 牛仔明线车缝 + 胸袋 + 金属扣
+        for x in (620, 660, 880, 916):
+            d.line([(x, 172), (x, 444)], fill=(214, 196, 158, 150), width=2)
+        for side in (-1, 1):
+            px = cx + side * 88 - 34
+            d.rounded_rectangle([px, 246, px + 68, 292], radius=3, fill=dark,
+                                outline=(214, 196, 158, 170), width=2)
+            d.line([(px + 4, 254), (px + 64, 254)], fill=(214, 196, 158, 160), width=2)
+        d.line([(cx, 190), (cx, 444)], fill=(196, 186, 160, 180), width=3)
+        for i in range(4):
+            by = 226 + i * 58
+            d.rectangle([cx - 5, by - 5, cx + 5, by + 5], fill=(196, 178, 130, 210))
+
+    elif style == "blazer":
+        d.polygon([(cx - 90, 168), (cx, 250), (cx - 40, 330)], fill=dark)
+        d.polygon([(cx + 90, 168), (cx, 250), (cx + 40, 330)], fill=dark)
+        d.line([(cx, 250), (cx, 444)], fill=seam, width=3)
+
+    # 下装：裤缝 / 裙摆
+    if style in ("knit", "blazer"):
+        d.line([(cx - 130, 460), (cx - 140, 944)], fill=seam, width=3)
+        d.line([(cx + 130, 460), (cx + 140, 944)], fill=seam, width=3)
+    else:
+        d.line([(cx, 460), (cx, 944)], fill=seam, width=3)
+        for side in (-1, 1):
+            d.line([(cx + side * 150, 460), (cx + side * 158, 940)], fill=seam, width=2)
+    # 鞋
+    d.rectangle([600, 950, 936, 1024], fill=tuple(rgb_shoe) + (225,))
+    d.line([(600, 950), (936, 950)], fill=light, width=2)
+    for sx in (650, 800):
+        d.arc([sx, 962, sx + 120, 1012], 195, 345, fill=(225, 220, 205, 90), width=3)
+
+    return Image.alpha_composite(img.convert("RGBA"),
+                                 Image.new("RGBA", img.size, (0, 0, 0, 0))).convert("RGB")
+
+
+def _smooth_seams(img, seams=(168, 451, 950), radius=20):
+    """圆柱 UV 是按 y 分带的，带与带之间会有一条横向硬线。
+    只在接缝 ±radius 内沿 y 方向做羽化过渡，x 方向不动，纹理不糊。"""
+    a = to_np(img)
+    for y0 in seams:
+        y1, y2 = max(0, y0 - radius), min(a.shape[0], y0 + radius)
+        if y2 - y1 < 4: continue
+        stripe = a[y1:y2].copy()
+        blur = cv2.blur(stripe, (1, y2 - y1))            # 沿 y 方向平均
+        yy = np.arange(y1, y2, dtype=np.float32)
+        w = np.clip(1.0 - np.abs(yy - y0) / float(radius), 0, 1)[:, None, None]
+        a[y1:y2] = stripe * (1 - w * 0.85) + blur * (w * 0.85)
+    return to_pil(a)
+
+
+def build_atlas(card_id, photo_name, fabric, rgb_top, rgb_bot, rgb_shoe, style, label):
+    """按圆柱 UV 分区生成 1024² atlas：每套衣服绕身一圈，正面对准 u=0.75。"""
     im = lut(remove_watermark(load_rgb(os.path.join(SRC, photo_name + ".png"))))
     a = np.asarray(im)
-    ph, pw = a.shape[:2]
     W = H = 1024
-    base = fabric_base(fabric, W, H, rgb)
+    img = fabric_base(fabric, W, H, rgb_top)
 
-    # ---- 身体：整张人物一次连续展开（无分段、无横硬线、无重复图案）
-    x0, x1 = int(pw * 0.245), int(pw * 0.755)
-    crop = a[:, x0:x1]
-    pm = person_mask(im)[:, x0:x1]
-    BW = 560
-    person = Image.fromarray(crop, "RGB").resize((BW, H), Image.LANCZOS)
-    mask = Image.fromarray((np.clip(pm, 0, 1) * 255).astype(np.uint8)).resize(
-        (BW, H), Image.LANCZOS)
-    canvas = base.copy()
-    canvas.paste(person, ((W - BW) // 2, 0))
-    mm = np.zeros((H, W), np.float32)
-    mm[:, (W - BW) // 2:(W + BW) // 2] = np.asarray(mask).astype(np.float32) / 255.0
-    mm = cv2.GaussianBlur(mm, (0, 0), 9)
-    img = blend(base, canvas, np.clip(mm * 1.30, 0, 1)[..., None])
-    img = soft_light(img, base, 0.20)   # 织纹补高频
+    # ---- 四条 UV 带（与 build_human_glb.py::cylinder_uv 的 v = 1-y/1.75 对齐）
+    bands = [
+        (165, 286, 0.175, 0.545, rgb_top),    # 上衣
+        (451, 499, 0.545, 0.930, rgb_bot),    # 下装
+        (950, 74,  0.930, 0.992, rgb_shoe),   # 鞋
+    ]
+    for ay, ah, y0, y1, col in bands:
+        z = _cylinder_zone(a, fabric, col, ay, ah, y0, y1, style, card_id)
+        img.paste(z, (0, ay))
 
-    # ---- 头部：同一张照片的头部横条作底（色调天然连续），居中贴清晰大脸
-    head_bg = lut(Image.fromarray(a[0:int(ph * 0.20)], "RGB").resize((W, 168), Image.LANCZOS))
-    face = lut(Image.fromarray(
-        a[int(ph * 0.018):int(ph * 0.185), int(pw * 0.395):int(pw * 0.605)], "RGB"
-    ).resize((300, 168), Image.LANCZOS))
-    head_bg.paste(face, ((W - 300) // 2, 0))
-    fm = np.zeros((168, W), np.float32)
-    fm[:, (W - 300) // 2:(W + 300) // 2] = 1.0
-    fm = cv2.GaussianBlur(fm, (0, 0), 10)[..., None]
-    head_zone = blend(img.crop((0, 0, W, 168)), head_bg, np.clip(fm, 0, 1))
-    img.paste(head_zone, (0, 0))
+    # ---- 头部带：肤色/头发底 + 精确落位的正面脸
+    head = _draw_face(None, a, (196, 166, 146), (34, 26, 22))
+    img.paste(head, (0, 0))
 
-    # ---- 轻量结构线 + 统一 LUT + 暗角
-    img = draw_garment(img, card_id, rgb)
+    # ---- 款式结构件（正面窗口内，8 套明显不同）
+    img = _style_details(img, style, rgb_top, rgb_bot, rgb_shoe)
+    img = _smooth_seams(img)               # 删掉带间横硬线
+    # ---- 统一 LUT + 暗角
     img = lut(img, cold=0.09, warm=0.06, desat=0.90, grain=0.010)
-    v = np.clip(1.0 - ((np.arange(W) - W / 2) / (W / 2)) ** 2 * 0.10, 0, 1)
+    v = np.clip(1.0 - ((np.arange(W) - W / 2) / (W / 2)) ** 2 * 0.08, 0, 1)
     img = to_pil(to_np(img) * v[None, :, None].astype(np.float32))
 
     out = os.path.join(OUT, f"atlas_{card_id}.png")
     img.save(out, "PNG", optimize=True)
     return img, label
+
+
+def cylinder_preview(img):
+    """模拟「把 atlas 卷到圆柱上，从正面看」：取 u 0.62..0.88 竖条，
+    这就是玩家在屏幕正面实际看到的部分。用来自查人像有没有贴错面。"""
+    a = np.asarray(img)
+    x0, x1 = int(1024 * 0.60), int(1024 * 0.90)
+    strip = Image.fromarray(a[:, x0:x1], "RGB")
+    return strip.resize((240, 640), Image.LANCZOS)
 
 
 # ------------------------------------------------------------------ 卡面
@@ -343,10 +523,12 @@ def main():
     print("=== v0.8.0 美术打磨：生图 + CC0 + 代码画 ===")
     print(f"  CC0 贴图 {len([f for f in os.listdir(CC0) if f.endswith('.jpg')])} 张")
     imgs = []
-    for card_id, photo, fabric, rgb, label in SETS:
-        img, _ = build_atlas(card_id, photo, fabric, rgb, label)
+    fronts = []
+    for card_id, photo, fabric, rt, rb, rs, style, label in SETS:
+        img, _ = build_atlas(card_id, photo, fabric, rt, rb, rs, style, label)
         imgs.append((card_id, img))
-        print(f"  atlas_{card_id:20s} {img.size}  photo={photo:18s} fabric={fabric}")
+        fronts.append((card_id, cylinder_preview(img)))
+        print(f"  atlas_{card_id:20s} {img.size}  style={style:9s} top={rt}")
         build_card(photo, label, f"card_{card_id}.jpg")
     world = build_world()
     print("  世界贴图:", ", ".join(world))
@@ -360,7 +542,15 @@ def main():
         x, y = (i % 4) * W + 3, (i // 4) * (H + 22) + 3
         sheet.paste(t, (x, y)); d.text((x, y + H), cid, fill=(205, 215, 225))
     sheet.save(os.path.join(OUT, "preview_atlas.png"))
-    print("  自查拼版:", os.path.join(OUT, "preview_atlas.png"))
+    # 正面视角自查：8 套衣服从正面看是否真的不同
+    fw, fh = 240, 640
+    fsheet = Image.new("RGB", ((fw + 10) * 4, fh + 30), (14, 16, 20))
+    fd = ImageDraw.Draw(fsheet)
+    for i, (cid, fr) in enumerate(fronts):
+        x = i * (fw + 10) + 5
+        fsheet.paste(fr, (x, 0)); fd.text((x, fh + 6), cid, fill=(205, 215, 225))
+    fsheet.save(os.path.join(OUT, "preview_front.png"))
+    print("  自查拼版:", os.path.join(OUT, "preview_atlas.png"), "/ preview_front.png")
 
     # 同步进仓库（.bin 是原样 PNG 字节，Godot 不导入、进 APK 必达）
     for card_id, *_ in SETS:
