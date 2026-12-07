@@ -235,3 +235,14 @@ CI 每次都做：
 ## 许可
 
 工程代码 MIT，见 [LICENSE](LICENSE)。主角色 MakeHuman Community CC0 1.0；AI 生成素材仅作原型演示、不单独转售；其余来源见各目录 README。
+
+### APK Manifest 实证（不是只看配置）
+
+CI 用 `aapt dump xmltree` 直接读 APK 里的二进制 `AndroidManifest.xml`：
+
+```
+Manifest screenOrientation 行: ['A: android:screenOrientation(0x0101001e)=(type 0x10)0x1']
+竖屏判定: OK
+```
+
+`0x1` 即 Android `ActivityInfo.SCREEN_ORIENTATION_PORTRAIT = 1`。这条断言已写进 CI 强校验，以后方向漂移会直接卡住构建。

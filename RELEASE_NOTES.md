@@ -54,6 +54,18 @@ CI 另强校验 `orientation=1` ×2、viewport `720×1280`、运行时 `[LAYOUT]
 `CardWardrobeUIController.cs` 卡片栏改 2 行 4 列 `GridLayoutGroup`、`SETUP.md` 参考分辨率 720×1280。
 **诚实边界**：`unity/` 的 C# 未在 Unity 内编译验证，直链 APK 仍是 Godot 工程产物。
 
+
+### APK Manifest 实证（不是只看配置）
+
+CI 用 `aapt dump xmltree` 直接读 APK 里的二进制 `AndroidManifest.xml`：
+
+```
+Manifest screenOrientation 行: ['A: android:screenOrientation(0x0101001e)=(type 0x10)0x1']
+竖屏判定: OK
+```
+
+`0x1` 即 Android `ActivityInfo.SCREEN_ORIENTATION_PORTRAIT = 1`。这条断言已写进 CI 强校验，以后方向漂移会直接卡住构建。
+
 ## 边界
 
 - 布局图是**静态计算示意**，不是真机截图；20:9 等比例会按实际 `_vw/_vh` 重算，数值略有浮动。
