@@ -340,5 +340,64 @@
     "ear_l": "head",
     "ear_r": "head"
   },
-  "glb_bytes": 6847936
+  "glb_bytes": 7029076,
+  "animations": [
+    {
+      "name": "Idle",
+      "frames": 90,
+      "duration_s": 2.967,
+      "loop": true,
+      "source": "procedural / rig-standard Mesh2Motion 66-bone"
+    },
+    {
+      "name": "Walk",
+      "frames": 30,
+      "duration_s": 0.967,
+      "loop": true,
+      "source": "procedural / rig-standard Mesh2Motion 66-bone"
+    },
+    {
+      "name": "Run",
+      "frames": 19,
+      "duration_s": 0.6,
+      "loop": true,
+      "source": "procedural / rig-standard Mesh2Motion 66-bone"
+    },
+    {
+      "name": "Sprint",
+      "frames": 15,
+      "duration_s": 0.467,
+      "loop": true,
+      "source": "procedural / rig-standard Mesh2Motion 66-bone"
+    },
+    {
+      "name": "Jump",
+      "frames": 27,
+      "duration_s": 0.867,
+      "loop": false,
+      "source": "procedural / rig-standard Mesh2Motion 66-bone"
+    },
+    {
+      "name": "Dance_Simple",
+      "frames": 60,
+      "duration_s": 1.967,
+      "loop": true,
+      "source": "procedural / rig-standard Mesh2Motion 66-bone"
+    },
+    {
+      "name": "Dance_BodyRoll",
+      "frames": 60,
+      "duration_s": 1.967,
+      "loop": true,
+      "source": "procedural / rig-standard Mesh2Motion 66-bone"
+    },
+    {
+      "name": "Dance_Charleston",
+      "frames": 48,
+      "duration_s": 1.567,
+      "loop": true,
+      "source": "procedural / rig-standard Mesh2Motion 66-bone"
+    }
+  ],
+  "rig_standard": "UE4 Mannequin / Mesh2Motion 66-bone (see tools/rig_map.json)"
 }

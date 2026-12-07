@@ -1,0 +1,43 @@
+{
+  "comment": "AnatomyForge/human-base.glb 与 Mesh2Motion 动画库共用这套 66 骨骼 UE4 Mannequin 标准。本表把它映射到 avatar-dressup 当前 HumanRealistic.glb 的 37 骨骼，供将来接真 CC0 动捕 clip 做四元数重定向用。",
+  "source_rig": "UE4 Mannequin / Mesh2Motion / AnatomyForge human-base.glb (66 joints, CC0)",
+  "source_license": "CC0 1.0 (Mesh2Motion art and animations; AnatomyForge ATTRIBUTION.md A18)",
+  "target_rig": "HumanRealistic.glb (37 joints: 23 body + 14 face)",
+  "retarget_note": "源骨骼 rest 自带非零局部旋转；重定向须先取 delta = inverse(q_rest_src) * q_anim_src，再乘到目标骨骼的 q_rest_dst 上。直接复制 q_anim 会因 rest 朝向不同而歪。源是 T-pose 1.83m，目标是手臂下垂 1.75m，pelvis 位移需按 1.75/1.83 缩放并去掉固定 z 基准。",
+  "bone_map": {
+    "root": null,
+    "pelvis": "pelvis",
+    "spine_01": "spine4",
+    "spine_02": "spine3",
+    "spine_03": "spine2",
+    "neck_01": "neck",
+    "head": "head",
+    "head_leaf": null,
+    "clavicle_l": "l_clavicle",
+    "upperarm_l": "l_shoulder",
+    "lowerarm_l": "l_elbow",
+    "hand_l": "l_hand",
+    "clavicle_r": "r_clavicle",
+    "upperarm_r": "r_shoulder",
+    "lowerarm_r": "r_elbow",
+    "hand_r": "r_hand",
+    "thigh_l": "l_upperleg",
+    "calf_l": "l_knee",
+    "foot_l": "l_ankle",
+    "ball_l": "l_foot",
+    "ball_leaf_l": null,
+    "thigh_r": "r_upperleg",
+    "calf_r": "r_knee",
+    "foot_r": "r_ankle",
+    "ball_r": "r_foot",
+    "ball_leaf_r": null
+  },
+  "finger_bones": "index/middle/pinky/ring/thumb 各 4 节 × 左右，共 40 根；目标骨架没有手指，全部丢弃（不影响走跑跳与舞蹈的观感）",
+  "face_bones_kept": ["forehead","brow_l","brow_r","eye_l","eye_r","nose_bridge","nose_tip","cheek_l","cheek_r","jaw","mouth","chin","ear_l","ear_r"],
+  "face_bones_note": "14 根脸部骨骼不参与动画通道，只受捏脸滑条驱动，参考 knead_proj / BonesControl.cs",
+  "cc0_clip_sources": [
+    "https://github.com/Mesh2Motion/mesh2motion-app  static/assets/human/animations/*.glb  (250 clips, CC0)",
+    "https://github.com/KinemIQ/free-game-animations  (35 clips FBX+GLB, 66 bones, CC0, from Quaternius)"
+  ],
+  "why_not_direct": "AnatomyForge 里 body-0..14.bin 是 BodyParts3D 4.0 的 2234 个静态器官网格（CC BY 4.0），无骨骼无 UV 无动画，56.8MB；human-base.glb 只有 7399 顶点低模 mannequin、0 morph、0 动画、色板贴图。两者都不能直接当可捏脸可换装的主角。"
+}

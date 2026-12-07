@@ -17,6 +17,15 @@ const MODEL_FOX := "res://assets/models/Fox.glb"
 const DESIGN_W := 1280.0
 const DESIGN_H := 720.0
 
+# 8 段骨骼动画（tools/build_human_anims.py 写进 GLB，Godot 导入为 AnimationPlayer clip）
+const ANIM_CLIPS := ["Idle", "Walk", "Run", "Sprint", "Jump",
+	"Dance_Simple", "Dance_BodyRoll", "Dance_Charleston"]
+const ANIM_LABELS := ["待机", "走路", "跑步", "冲刺", "跳跃",
+	"舞蹈·简单", "舞蹈·身体波浪", "舞蹈·查尔斯顿"]
+const SKIN_TONES := ["瓷白", "浅肤", "自然", "小麦", "深棕", "深黑"]
+const SKIN_DETAILS := ["光滑", "自然", "明显"]
+const SKIN_LAYER_PATH := "res://assets/art/skin_layers.bin"
+
 var _vw := DESIGN_W
 var _vh := DESIGN_H
 
@@ -55,6 +64,12 @@ var _joy_radius := 58.0
 var _knob: Panel
 var _boost := false
 var _last_anim := ""
+var _manual_anim := ""
+var _skin_layers: Image
+var _skin_tone := 2
+var _skin_detail := 1
+var _skin_tone_btn: Button
+var _skin_detail_btn: Button
 var _portrait := false
 var _smoke_printed := false
 
@@ -100,6 +115,7 @@ func _ready() -> void:
 		_face_values[String(d["k"])] = 0.5
 
 	_build_world()
+	_load_skin_layers()
 	_build_character(MODEL_HUMAN)
 	_build_fox()
 	_load_cards()
@@ -352,8 +368,15 @@ func _build_character(path: String) -> void:
 
 	if _anim != null:
 		var names := _anim.get_animation_list()
+		# glTF 导入的 clip 默认不循环；除 Jump 外全部线性循环，
+		# 走 / 跑 / 跳舞才能一直动而不是播一遍定住。
+		for an in names:
+			var clip: Animation = _anim.get_animation(an)
+			if clip != null and an != "Jump":
+				clip.loop_mode = Animation.LOOP_LINEAR
 		if names.size() > 0:
-			_anim.play(names[0], 0.2)
+			_anim.play("Idle" if _anim.has_animation("Idle") else names[0], 0.2)
+		print("[ANIM] clips=%d loop=on names=%s" % [names.size(), str(names)])
 
 	_build_attachments()
 	if _is_human:
@@ -745,8 +768,9 @@ func _refresh_status() -> void:
 	for s in _slot_states:
 		if int(s) > 0:
 			on += 1
-	_status.text = "当前：%s  ·  %s  ·  %d/10 部位着装  ·  34 morph 顶点捏脸  ·  贴身写实服装" % [
-		_card_char_name, _card_outfit_name, on]
+	var act: String = String(ANIM_LABELS[ANIM_CLIPS.find(_manual_anim)]) if _manual_anim != "" else "自动"
+	_status.text = "当前：%s  ·  %s  ·  %d/14 部位  ·  34 morph 捏脸  ·  动作:%s  ·  肤色:%s" % [
+		_card_char_name, _card_outfit_name, on, act, String(SKIN_TONES[_skin_tone])]
 
 
 # ---------------------------------------------------------------- 完整外观重建
@@ -969,6 +993,27 @@ func _apply_quality(i: int) -> void:
 	print("[QUALITY] tier=%s fps=%d shadows=%s" % [String(q["k"]), int(q["fps"]), str(bool(q["shadows"]))])
 
 
+func _load_skin_layers() -> void:
+	"""肤色 6 档 + 皮肤纹理 3 档，预渲染成 1024×1512 RGBA 图层图集。
+	运行时只 get_rect + blend_rect，没有逐像素循环，Android 上不卡。"""
+	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(SKIN_LAYER_PATH)
+	if bytes.is_empty():
+		push_warning("skin_layers.bin 缺失，肤色/肤质档位不可用")
+		return
+	var im := Image.new()
+	if im.load_png_from_buffer(bytes) != OK:
+		push_warning("skin_layers.bin 不可解")
+		return
+	if im.get_format() != Image.FORMAT_RGBA8:
+		im.convert(Image.FORMAT_RGBA8)
+	if im.get_width() < 1024 or im.get_height() < 1512:
+		push_warning("skin_layers.bin 尺寸不足 9 行")
+		return
+	_skin_layers = im
+	print("[SKIN] layers ok %dx%d tones=%d details=%d"
+		% [im.get_width(), im.get_height(), SKIN_TONES.size(), SKIN_DETAILS.size()])
+
+
 func _load_atlas_image(id: String) -> Image:
 	# 直接读原始 PNG 字节，不走 Texture2D.get_image()。
 	# 原因：Android 上纹理常被压成 VRAM 格式，get_image() 会返回 null；
@@ -996,6 +1041,13 @@ func _compose_look_texture() -> Texture2D:
 		var fi: Image = _load_atlas_image(_face_atlas_id)
 		if fi != null:
 			img.blit_rect(fi, Rect2i(0, 0, 1024, 168), Vector2i(0, 0))
+
+	# 肤色 / 皮肤纹理：叠在写实脸之上、妆容色层之下，保留五官明暗与毛孔
+	if _skin_layers != null:
+		var tone: Image = _skin_layers.get_rect(Rect2i(0, _skin_tone * 168, 1024, 168))
+		img.blend_rect(tone, Rect2i(0, 0, 1024, 168), Vector2i(0, 0))
+		var det: Image = _skin_layers.get_rect(Rect2i(0, (6 + _skin_detail) * 168, 1024, 168))
+		img.blend_rect(det, Rect2i(0, 0, 1024, 168), Vector2i(0, 0))
 
 	var layer: Image = Image.create_empty(1024, 1024, false, Image.FORMAT_RGBA8)
 	layer.fill(Color(0, 0, 0, 0))
@@ -1124,7 +1176,7 @@ func _build_ui() -> void:
 		base.theme = theme
 	_ui.add_child(base)
 
-	_hud_meta = _label("写实真人 · 圆柱 UV 对齐版 · 正面换装可见 · com.yuanbao.avatardressup · v0.9.0 · 固定签名", 12, Color8(180, 205, 220))
+	_hud_meta = _label("写实真人 · 可跑跳跳舞 · 捏脸/肤色/贴身换装 · com.yuanbao.avatardressup · v1.0.0 · 固定签名", 12, Color8(180, 205, 220))
 	_hud_meta.position = Vector2(16, 8)
 	base.add_child(_hud_meta)
 
@@ -1309,9 +1361,36 @@ func _open_panel(mode: String) -> void:
 			_add_adv_slider_row(s, true)
 	elif mode == "makeup":
 		_portrait = _is_human
-		_panel_body.add_child(_label("肤色 / 发色 / 瞳色 / 妆容 / 材质", 12, Color8(127, 151, 168)))
+		_panel_body.add_child(_label("肤色 / 皮肤纹理 / 发色 / 瞳色 / 妆容 / 材质", 12, Color8(127, 151, 168)))
+		var sh := HBoxContainer.new()
+		_skin_tone_btn = Button.new()
+		_skin_tone_btn.text = "肤色：" + String(SKIN_TONES[_skin_tone])
+		_skin_tone_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_skin_tone_btn.pressed.connect(_on_skin_tone)
+		sh.add_child(_skin_tone_btn)
+		_skin_detail_btn = Button.new()
+		_skin_detail_btn.text = "肤质：" + String(SKIN_DETAILS[_skin_detail])
+		_skin_detail_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_skin_detail_btn.pressed.connect(_on_skin_detail)
+		sh.add_child(_skin_detail_btn)
+		_panel_body.add_child(sh)
+		_panel_body.add_child(_label("6 档肤色 + 3 档毛孔/雀斑/细纹，作用在写实脸部 UV 区", 11, Color8(240, 201, 135)))
 		for d in _look_defs:
 			_add_look_slider(d)
+	elif mode == "action":
+		_portrait = false
+		_panel_body.add_child(_label("人体动作 · 8 段骨骼动画（Mesh2Motion 66 骨骼标准 / CC0）", 12, Color8(127, 151, 168)))
+		var ab0 := Button.new()
+		ab0.text = "自动：摇杆走 / 动作键跑"
+		ab0.pressed.connect(_on_auto_anim)
+		_panel_body.add_child(ab0)
+		for i in range(ANIM_CLIPS.size()):
+			var ab := Button.new()
+			ab.text = String(ANIM_LABELS[i])
+			ab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			ab.pressed.connect(_on_play_anim.bind(i))
+			_panel_body.add_child(ab)
+		_panel_body.add_child(_label("Jump 单次，其余循环；手动选动作后自动切换暂停。", 11, Color8(240, 201, 135)))
 	elif mode == "outfit":
 		_portrait = false
 		_panel_body.add_child(_label("14 个部位独立换装（Frever 衣柜分类）", 12, Color8(127, 151, 168)))
@@ -1444,6 +1523,43 @@ func _on_look_slider(v: float, k: String) -> void:
 	_apply_look()
 
 
+func _on_play_anim(i: int) -> void:
+	if _anim == null or i < 0 or i >= ANIM_CLIPS.size():
+		return
+	var nm: String = String(ANIM_CLIPS[i])
+	if not _anim.has_animation(nm):
+		_show_toast("动画缺失：" + nm)
+		return
+	_manual_anim = nm
+	_anim.stop()
+	_anim.play(nm, 0.22)
+	_last_anim = nm
+	_show_toast("动作：" + String(ANIM_LABELS[i]))
+	_refresh_status()
+
+
+func _on_auto_anim() -> void:
+	_manual_anim = ""
+	_show_toast("恢复自动：摇杆走 / 动作键跑")
+	_refresh_status()
+
+
+func _on_skin_tone() -> void:
+	_skin_tone = (_skin_tone + 1) % SKIN_TONES.size()
+	if _skin_tone_btn != null:
+		_skin_tone_btn.text = "肤色：" + String(SKIN_TONES[_skin_tone])
+	_apply_look()
+	_refresh_status()
+
+
+func _on_skin_detail() -> void:
+	_skin_detail = (_skin_detail + 1) % SKIN_DETAILS.size()
+	if _skin_detail_btn != null:
+		_skin_detail_btn.text = "肤质：" + String(SKIN_DETAILS[_skin_detail])
+	_apply_look()
+	_refresh_status()
+
+
 func _on_slot(i: int) -> void:
 	_slot_states[i] = (int(_slot_states[i]) + 1) % 3
 	if _slot_labels.has(i):
@@ -1514,7 +1630,7 @@ func _on_action() -> void: _boost = not _boost
 
 func _on_swap() -> void:
 	# 面板里切页签：基础捏脸 → 进阶捏脸 → 妆容 → 部位 → 卡片 → 画质
-	var order := ["face", "advance", "makeup", "outfit", "cards", "quality"]
+	var order := ["face", "advance", "makeup", "outfit", "action", "cards", "quality"]
 	var next: String = order[0]
 	if order.has(_panel_mode):
 		var i: int = order.find(_panel_mode)
@@ -1615,7 +1731,19 @@ func _process(delta: float) -> void:
 		_root.position.z = clampf(_root.position.z, -27.0, 27.0)
 		_root.rotation.y = lerp_angle(_root.rotation.y, atan2(dir.x, dir.z), 0.18)
 
-	if _is_human and _skeleton != null:
+	if _is_human and _anim != null and _anim.get_animation_list().size() > 0:
+		# 真人优先用 GLB 里的 8 段骨骼 clip（不再是纯正弦摆动）；
+		# 手动选了动作就锁住，否则按移动状态自动切 Idle/Walk/Run。
+		var target := _manual_anim
+		if target == "":
+			if moving:
+				target = _pick_anim("Run" if _boost else "Walk", "Idle")
+			else:
+				target = _pick_anim("Idle", "Walk")
+		if target != "" and target != _last_anim:
+			_anim.play(target, 0.22)
+			_last_anim = target
+	elif _is_human and _skeleton != null:
 		_drive_rig(delta, moving)
 	elif _anim != null:
 		var target := ""

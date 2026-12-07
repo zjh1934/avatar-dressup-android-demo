@@ -109,6 +109,7 @@ jobs:
           for f in avatar_schema makeup_brow makeup_eyeshadow makeup_iris makeup_lip makeup_facial; do
             test -s "assets/config/$f.bin"
           done
+          test -s assets/art/skin_layers.bin
           echo "  卡面 8 张 + 街区贴图 5 张 + atlas 8 份 + 角色规范/妆容 6 份齐全"
           pip install -q numpy Pillow
           python3 tools/build_cards.py --verify
@@ -149,6 +150,28 @@ jobs:
           PY
           # 换装可见性验证：8 套正面窗口必须两两可辨、部位三档必须有反馈
           python3 tools/verify_outfit.py
+          # 动作验证：FK 逐帧算骨骼位置，Jump 必须真的跳起、舞蹈手臂必须真的动
+          python3 tools/verify_rig.py
+          python3 - <<'PY'
+          # 人体基座：GLB 里必须真的有 8 段动画 + 骨架 + 捏脸 morph
+          import json, struct
+          d = open('assets/models/HumanRealistic.glb','rb').read()
+          off, ch = 12, []
+          while off < len(d):
+              ln, ct = struct.unpack('<II', d[off:off+8]); ch.append(d[off+8:off+8+ln]); off += 8+ln
+          j = json.loads(ch[0].rstrip(b' \x00').decode())
+          a = j.get('animations', [])
+          assert len(a) >= 8, 'GLB 动画数量不足'
+          names = [x['name'] for x in a]
+          for need in ['Idle','Walk','Run','Jump','Dance_Simple']:
+              assert need in names, '缺动画 ' + need
+          assert len(j['skins'][0]['joints']) >= 37, '骨架丢失'
+          assert len(j['meshes'][0]['primitives'][0]['targets']) >= 34, '捏脸 morph 丢失'
+          m = json.load(open('assets/models/human_meta.json'))
+          assert len(m['animations']) == 8, '元数据动画数不对'
+          print('  人体基座: %d 骨骼 / %d morph / %d 段动画 %s' % (
+              len(j['skins'][0]['joints']), len(j['meshes'][0]['primitives'][0]['targets']), len(a), names))
+          PY
           # 只拦真正的脚本编译错误，避免无关 WARNING 误杀
           if grep -iE 'SCRIPT ERROR|Parse Error|main\.gd.*(error|invalid|not declared)' import.log; then
             echo "::error::GDScript 编译错误，日志已回传到本 commit 的评论"
@@ -202,7 +225,15 @@ jobs:
             echo "::error::贴身写实服装 atlas 没有合成成功（方块人又回来了）"
             exit 1
           fi
-          for tag in '\[SCHEMA\]' '\[BONE\]' '\[MAKEUP\]' '\[BODY\]' '\[OUTFIT-TEST\]'; do
+          if ! grep -q '\[ANIM\] clips=8' runtime.log; then
+            echo "::error::8 段骨骼动画没有被 Godot 导入"
+            exit 1
+          fi
+          if ! grep -q '\[SKIN\] layers ok' runtime.log; then
+            echo "::error::肤色/皮肤纹理图层没装进 APK"
+            exit 1
+          fi
+          for tag in '\[SCHEMA\]' '\[BONE\]' '\[MAKEUP\]' '\[BODY\]' '\[OUTFIT-TEST\]' '\[ANIM\]' '\[SKIN\]'; do
             if ! grep -q "$tag" runtime.log; then
               echo "::error::开源内核集成层没有跑起来: $tag"
               exit 1
@@ -216,8 +247,8 @@ jobs:
             echo "::error::Godot 退出码异常 RC=$RC"
             exit 1
           fi
-          grep -E '\[SMOKE\]|\[HUMAN\]|\[CARDS\]|\[OUTFIT\]|\[OUTFIT-TEST\]|\[ATLAS\]|\[SCHEMA\]|\[BONE\]|\[MAKEUP\]|\[BODY\]' runtime.log
-          echo "冒烟测试通过：8 张卡换装自检 passed=8、37 骨骼、34 morph、14 槽、5 妆容、atlas 合成"
+          grep -E '\[SMOKE\]|\[HUMAN\]|\[CARDS\]|\[OUTFIT\]|\[OUTFIT-TEST\]|\[ATLAS\]|\[ANIM\]|\[SKIN\]|\[SCHEMA\]|\[BONE\]|\[MAKEUP\]|\[BODY\]' runtime.log
+          echo "冒烟测试通过：8 段动画 + 8 张卡换装 passed=8 + 37 骨骼 / 34 morph + 肤色 6 档 / 肤质 3 档"
 
       - name: 导出横屏 debug APK
         run: |
@@ -286,14 +317,15 @@ jobs:
                       and any(s + '.png-' in k for s in stems) and k.endswith('.ctex')]
           world = [k for k in n if k.startswith('assets/assets/world/')]
           atlas = [k for k in n if k.endswith('.bin') and 'atlas_' in k]
+          skin = [k for k in n if k.endswith('skin_layers.bin')]
           cfg = [k for k in n if ('config/' in k) and (k.endswith('.bin') or k.endswith('.json'))]
           print('  APK 内写实真人导入产物:', human[:4], '共', len(human), '条')
           print('  APK 内卡面文件:', len(cards), '卡面纹理(.ctex):', len(card_tex))
-          print('  APK 内街区贴图:', len(world), 'atlas:', len(atlas), 'config:', len(cfg))
+          print('  APK 内街区贴图:', len(world), 'atlas:', len(atlas), 'skin_layers:', len(skin), 'config:', len(cfg))
           for k in card_tex[:8]:
               print('   ', k)
           ok = ('AndroidManifest.xml' in n) and ('classes.dex' in n) and any(k.startswith('assets/') for k in n) \
-               and len(human) > 0 and len(cards) >= 1 and len(card_tex) >= 4 and len(world) >= 1 and len(atlas) >= 8 and len(cfg) >= 6
+               and len(human) > 0 and len(cards) >= 1 and len(card_tex) >= 4 and len(world) >= 1 and len(atlas) >= 8 and len(skin) >= 1 and len(cfg) >= 6
           print('  APK 结构校验:', 'OK' if ok else 'FAIL')
           sys.exit(0 if ok else 1)
           PY
@@ -367,7 +399,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.1.0
-          name: v0.1.0 · 换装修复版（圆柱 UV 对齐 / 8 套可辨）
+          name: v0.1.0 · 人体基座升级（可跑跳跳舞 / 捏脸 / 肤色肤质）
           body_path: RELEASE_NOTES.md
           files: avatar-dressup-demo.apk
           draft: false

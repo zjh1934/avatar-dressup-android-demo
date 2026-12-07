@@ -40,7 +40,7 @@ Edit → Project Settings → Player → Android：
 | 项 | 值 |
 |---|---|
 | Package Name | `com.yuanbao.avatardressup`（**不许改**） |
-| Version | `0.9.0`，Bundle Version Code `8` |
+| Version | `1.0.0`，Bundle Version Code `8` |
 | Minimum API | Android 7.0 (24) |
 | Target API | 35（Google Play 2026 起新包要求 API 36，出海外前核对当年规则） |
 | Default Orientation | **Landscape Left** |
