@@ -152,6 +152,8 @@ jobs:
           python3 tools/verify_outfit.py
           # 动作验证：FK 逐帧算骨骼位置，Jump 必须真的跳起、舞蹈手臂必须真的动
           python3 tools/verify_rig.py
+          # 竖屏布局：矩形不重叠、卡片 2x4、相机取景上移
+          python3 tools/verify_portrait.py
           python3 - <<'PY'
           # 人体基座：GLB 里必须真的有 8 段动画 + 骨架 + 捏脸 morph
           import json, struct
@@ -229,11 +231,15 @@ jobs:
             echo "::error::8 段骨骼动画没有被 Godot 导入"
             exit 1
           fi
+          if ! grep -q '\[LAYOUT\] portrait 720x1280' runtime.log; then
+            echo "::error::主场景没有按竖屏 720x1280 布局启动"
+            exit 1
+          fi
           if ! grep -q '\[SKIN\] layers ok' runtime.log; then
             echo "::error::肤色/皮肤纹理图层没装进 APK"
             exit 1
           fi
-          for tag in '\[SCHEMA\]' '\[BONE\]' '\[MAKEUP\]' '\[BODY\]' '\[OUTFIT-TEST\]' '\[ANIM\]' '\[SKIN\]'; do
+          for tag in '\[LAYOUT\]' '\[SCHEMA\]' '\[BONE\]' '\[MAKEUP\]' '\[BODY\]' '\[OUTFIT-TEST\]' '\[ANIM\]' '\[SKIN\]'; do
             if ! grep -q "$tag" runtime.log; then
               echo "::error::开源内核集成层没有跑起来: $tag"
               exit 1
@@ -247,7 +253,7 @@ jobs:
             echo "::error::Godot 退出码异常 RC=$RC"
             exit 1
           fi
-          grep -E '\[SMOKE\]|\[HUMAN\]|\[CARDS\]|\[OUTFIT\]|\[OUTFIT-TEST\]|\[ATLAS\]|\[ANIM\]|\[SKIN\]|\[SCHEMA\]|\[BONE\]|\[MAKEUP\]|\[BODY\]' runtime.log
+          grep -E '\[LAYOUT\]|\[SMOKE\]|\[HUMAN\]|\[CARDS\]|\[OUTFIT\]|\[OUTFIT-TEST\]|\[ATLAS\]|\[ANIM\]|\[SKIN\]|\[SCHEMA\]|\[BONE\]|\[MAKEUP\]|\[BODY\]' runtime.log
           echo "冒烟测试通过：8 段动画 + 8 张卡换装 passed=8 + 37 骨骼 / 34 morph + 肤色 6 档 / 肤质 3 档"
 
       - name: 导出横屏 debug APK
@@ -263,7 +269,7 @@ jobs:
           fi
           ls -lh avatar-dressup-demo.apk
 
-      - name: 强校验：包名 / 签名 / 横屏 / 资源都不得漂移
+      - name: 强校验：包名 / 签名 / 竖屏 / 资源都不得漂移
         run: |
           set +e
           BT="$ANDROID_HOME/build-tools/35.0.0"
@@ -302,8 +308,10 @@ jobs:
 
           [ "$ACTUAL_PKG" = "$PACKAGE_NAME" ] || { echo "::error::包名漂移"; FAIL=1; }
           [ -n "$CERT_HEX" ] && [ "$CERT_HEX" = "$KS_HEX" ] || { echo "::error::签名漂移，会导致必须卸载重装"; FAIL=1; }
-          grep -q '^screen/orientation=0' export_presets.cfg || { echo "::error::导出预设不是横屏"; FAIL=1; }
-          grep -q '^window/handheld/orientation=0' project.godot || { echo "::error::项目设置不是横屏"; FAIL=1; }
+          grep -q '^screen/orientation=1' export_presets.cfg || { echo "::error::导出预设不是竖屏"; FAIL=1; }
+          grep -q '^window/handheld/orientation=1' project.godot || { echo "::error::项目设置不是竖屏"; FAIL=1; }
+          grep -q '^window/size/viewport_width=720' project.godot || { echo "::error::竖屏设计宽度漂移"; FAIL=1; }
+          grep -q '^window/size/viewport_height=1280' project.godot || { echo "::error::竖屏设计高度漂移"; FAIL=1; }
           python3 - <<'PY' > verify.log 2>&1
           import zipfile, sys
           z = zipfile.ZipFile('avatar-dressup-demo.apk')
@@ -341,7 +349,7 @@ jobs:
             echo "|---|---|"
             echo "| 包名 | \`$ACTUAL_PKG\` （固定） |"
             echo "| 签名 SHA-256 | \`$CERT_HEX\` （与仓库 keystore 一致，可直接覆盖安装） |"
-            echo "| 横屏 | \`screen/orientation=0\` |"
+            echo "| 竖屏 9:16 | \`screen/orientation=1\` + \`viewport 720x1280\` |"
             echo "| 引擎 | Godot ${GODOT_VERSION} |"
             echo "| APK | $(stat -c%s "$APK") 字节 |"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -399,7 +407,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.1.0
-          name: v0.1.0 · 人体基座升级（可跑跳跳舞 / 捏脸 / 肤色肤质）
+          name: v0.1.0 · 竖屏重排（9:16 单手操作 / 跑跳跳舞 / 捏脸换装）
           body_path: RELEASE_NOTES.md
           files: avatar-dressup-demo.apk
           draft: false

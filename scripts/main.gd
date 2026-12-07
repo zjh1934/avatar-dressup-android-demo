@@ -14,8 +14,9 @@ const MODEL_SOLDIER := "res://assets/models/Soldier.glb"
 const MODEL_CESIUM := "res://assets/models/CesiumMan.glb"
 const MODEL_FOX := "res://assets/models/Fox.glb"
 
-const DESIGN_W := 1280.0
-const DESIGN_H := 720.0
+# 竖屏 9:16 设计基准（横屏设备仍会按实际宽高比自动降级，不会崩）
+const DESIGN_W := 720.0
+const DESIGN_H := 1280.0
 
 # 8 段骨骼动画（tools/build_human_anims.py 写进 GLB，Godot 导入为 AnimationPlayer clip）
 const ANIM_CLIPS := ["Idle", "Walk", "Run", "Sprint", "Jump",
@@ -54,7 +55,6 @@ var _skel_t := 0.0
 
 var _yaw := 0.35
 var _pitch := 0.26
-var _dist := 5.8
 var _move := Vector2.ZERO
 var _joy_index := -1
 var _look_index := -1
@@ -72,6 +72,14 @@ var _skin_tone_btn: Button
 var _skin_detail_btn: Button
 var _portrait := false
 var _smoke_printed := false
+var _cam_dist := 4.6
+var _view_shift := 0.62
+var _face_shift := 0.34
+var _card_texs := []
+var _card_holders := []
+var _card_grid: GridContainer
+var _action_btns := []
+var _joy_panel: Panel
 
 var _font: Font
 var _current_model_path := MODEL_HUMAN
@@ -103,11 +111,55 @@ const MORPH_ORDER := [
 ]
 
 
+# ---------------------------------------------------------------- 竖屏布局表
+# 所有 UI 坐标只从这里取，避免横屏时代散落的魔法数字改漏。
+# 竖屏分三区：顶部 HUD(0~100) / 3D 视口(100~850) / 底部操作区(850~1280)。
+# 相机整体下移 _view_shift，让人落在上半屏而不是被卡片条挡住。
+func _is_portrait_screen() -> bool:
+	return _vh >= _vw
+
+
+func _layout() -> Dictionary:
+	if _is_portrait_screen():
+		return {
+			"joy": Vector2(24.0, _vh - 190.0),
+			"joy_size": 140.0,
+			"btn_x0": 180.0, "btn_y": _vh - 170.0, "btn_w": 124.0, "btn_h": 60.0, "btn_gap": 8.0,
+			"strip": Rect2(16.0, _vh - 430.0, _vw - 32.0, 220.0),
+			"cols": 4, "rows": 2, "card_gap": 8.0, "card_head": 24.0,
+			"panel": Rect2(12.0, _vh * 0.40, _vw - 24.0, _vh * 0.52),
+			"toast": Rect2(16.0, 62.0, _vw - 32.0, 30.0),
+			"look_zone": Rect2(0.0, 100.0, _vw, _vh - 460.0),
+			"cam_dist": 4.6, "view_shift": 0.62, "face_shift": 0.34,
+		}
+	# 横屏兜底：沿用 v1.0 的原布局，保证旋转/平板不崩
+	return {
+		"joy": Vector2(24.0, _vh - 164.0),
+		"joy_size": 140.0,
+		"btn_x0": _vw - 356.0, "btn_y": _vh - 78.0, "btn_w": 82.0, "btn_h": 58.0, "btn_gap": 6.0,
+		"strip": Rect2(180.0, _vh - 184.0, maxf(420.0, _vw - 540.0), 176.0),
+		"cols": 8, "rows": 1, "card_gap": 8.0, "card_head": 22.0,
+		"panel": Rect2(16.0, 76.0, 310.0, _vh - 170.0),
+		"toast": Rect2(_vw * 0.5 - 320.0, 58.0, 640.0, 30.0),
+		"look_zone": Rect2(_vw * 0.42, 0.0, _vw * 0.58, _vh),
+		"cam_dist": 5.8, "view_shift": 0.0, "face_shift": 0.0,
+	}
+
+
 func _ready() -> void:
-	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
+	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_PORTRAIT)
 	get_viewport().size_changed.connect(_relayout)
 	_vw = get_viewport().get_visible_rect().size.x
 	_vh = get_viewport().get_visible_rect().size.y
+	var lm := _layout()
+	var lm_strip: Rect2 = lm["strip"]
+	var lm_joy: Vector2 = lm["joy"]
+	_cam_dist = float(lm["cam_dist"])
+	_view_shift = float(lm["view_shift"])
+	_face_shift = float(lm["face_shift"])
+	print("[LAYOUT] %s %.0fx%.0f | 3D视口上部 / 卡片条 y=%.0f / 摇杆 y=%.0f / 相机下移=%.2f" % [
+		"portrait" if _is_portrait_screen() else "landscape-fallback",
+		_vw, _vh, lm_strip.position.y, lm_joy.y, _view_shift])
 	_font = load("res://assets/fonts/ui_zh.ttf") as Font
 
 	_load_schema()
@@ -1176,7 +1228,15 @@ func _build_ui() -> void:
 		base.theme = theme
 	_ui.add_child(base)
 
-	_hud_meta = _label("写实真人 · 可跑跳跳舞 · 捏脸/肤色/贴身换装 · com.yuanbao.avatardressup · v1.0.0 · 固定签名", 12, Color8(180, 205, 220))
+	var m := _layout()
+	var toast_rect: Rect2 = m["toast"]
+	var panel_rect: Rect2 = m["panel"]
+	var ps: bool = _is_portrait_screen()
+
+	# 顶部 HUD：竖屏只有 720 宽，文案必须短，不能像横屏那样铺一整行
+	_hud_meta = _label("写实真人 · 跑跳跳舞 · 捏脸换装 · v1.1.0" if ps
+		else "写实真人 · 可跑跳跳舞 · 捏脸/肤色/贴身换装 · com.yuanbao.avatardressup · v1.1.0 · 固定签名",
+		11 if ps else 12, Color8(180, 205, 220))
 	_hud_meta.position = Vector2(16, 8)
 	base.add_child(_hud_meta)
 
@@ -1184,24 +1244,27 @@ func _build_ui() -> void:
 	_hud_fps.position = Vector2(_vw - 120, 8)
 	base.add_child(_hud_fps)
 
-	_status = _label("", 13, Color8(232, 240, 246))
+	_status = _label("", 11 if ps else 13, Color8(232, 240, 246))
 	_status.position = Vector2(16, 32)
+	_status.size = Vector2(_vw - 32, 26)
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if ps else TextServer.AUTOWRAP_OFF
 	base.add_child(_status)
 
 	_toast = _label("", 15, Color8(255, 214, 140))
-	_toast.position = Vector2(_vw * 0.5 - 320, 58)
-	_toast.size = Vector2(640, 30)
+	_toast.position = toast_rect.position
+	_toast.size = toast_rect.size
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast.visible = false
 	base.add_child(_toast)
 
-	# 摇杆
+	# 摇杆：竖屏落在底部操作区左下，与卡片条不重叠
 	var joy := Panel.new()
-	joy.position = _joy_origin
-	joy.size = Vector2(140, 140)
+	joy.position = m["joy"]
+	joy.size = Vector2(m["joy_size"], m["joy_size"])
 	joy.add_theme_stylebox_override("panel", _stylebox(Color8(12, 24, 32, 130), 70))
 	joy.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	base.add_child(joy)
+	_joy_panel = joy
 	_knob = Panel.new()
 	_knob.size = Vector2(56, 56)
 	_knob.position = Vector2(42, 42)
@@ -1209,7 +1272,7 @@ func _build_ui() -> void:
 	_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	joy.add_child(_knob)
 
-	# 右下四个功能键
+	# 四个功能键：竖屏改成摇杆右侧一排四枚大按钮（124×60，好点）
 	var btn_defs := [
 		{"t":"动作","cb":"_on_action"}, {"t":"捏脸","cb":"_on_face"},
 		{"t":"换装","cb":"_on_outfit"}, {"t":"角色","cb":"_on_swap"}
@@ -1217,16 +1280,17 @@ func _build_ui() -> void:
 	for i in range(btn_defs.size()):
 		var b := Button.new()
 		b.text = String(btn_defs[i]["t"])
-		b.position = Vector2(_vw - 356 + i * 88, _vh - 78)
-		b.size = Vector2(82, 58)
+		b.position = Vector2(float(m["btn_x0"]) + i * (float(m["btn_w"]) + float(m["btn_gap"])), m["btn_y"])
+		b.size = Vector2(m["btn_w"], m["btn_h"])
 		b.add_theme_font_size_override("font_size", 15)
 		b.pressed.connect(Callable(self, String(btn_defs[i]["cb"])))
 		base.add_child(b)
+		_action_btns.append(b)
 
-	# 左侧滑出面板
+	# 编辑面板：竖屏改成下半屏抽屉，上半屏仍能看到模特/捏脸特写
 	_panel = PanelContainer.new()
-	_panel.position = Vector2(16, 76)
-	_panel.size = Vector2(310, _vh - 170)
+	_panel.position = panel_rect.position
+	_panel.size = panel_rect.size
 	_panel.add_theme_stylebox_override("panel", _stylebox(Color8(14, 24, 32, 228), 12))
 	_panel.visible = false
 	base.add_child(_panel)
@@ -1241,38 +1305,48 @@ func _build_ui() -> void:
 	_build_card_strip(base)
 	_refresh_status()
 
-
 func _build_card_strip(base: Control) -> void:
+	var m := _layout()
 	_card_strip = PanelContainer.new()
 	_card_strip.add_theme_stylebox_override("panel", _stylebox(Color8(10, 18, 26, 225), 12))
 	base.add_child(_card_strip)
 	var outer := VBoxContainer.new()
 	outer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_card_strip.add_child(outer)
-	outer.add_child(_label("人物卡 / 服装卡 · PNG 内嵌数据，点卡重建整个人（衣服贴在真人网格上）", 11, Color8(143, 227, 192)))
-	var row := HBoxContainer.new()
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_theme_constant_override("separation", int(_card_gap))
-	outer.add_child(row)
+	outer.add_child(_label("人物卡 / 服装卡 · 点卡重建整个人（2 行 4 列，竖屏好点）"
+		if _is_portrait_screen() else "人物卡 / 服装卡 · PNG 内嵌数据，点卡重建整个人",
+		11, Color8(143, 227, 192)))
+	# 竖屏 8 张卡挤一行只有 ~84px 宽根本点不准，改 GridContainer 2×4
+	_card_grid = GridContainer.new()
+	_card_grid.columns = int(m["cols"])
+	_card_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_card_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_card_grid.add_theme_constant_override("h_separation", int(m["card_gap"]))
+	_card_grid.add_theme_constant_override("v_separation", int(m["card_gap"]))
+	outer.add_child(_card_grid)
 
+	_card_buttons.clear()
+	_card_holders.clear()
+	_card_texs.clear()
 	for i in range(_cards.size()):
 		var c: Dictionary = _cards[i]
 		var holder := PanelContainer.new()
-		holder.custom_minimum_size = Vector2(_card_w, 140)
 		holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(holder)
+		_card_grid.add_child(holder)
 
 		var inner := VBoxContainer.new()
 		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		holder.add_child(inner)
 
 		var tex := TextureRect.new()
 		tex.texture = load("res://assets/cards/" + String(c.get("image", ""))) as Texture2D
 		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		tex.custom_minimum_size = Vector2(_card_w - 4, 104)
 		tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tex.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		inner.add_child(tex)
 
 		var nm := _label(String(c.get("name", "?")), 10, Color8(232, 240, 246))
@@ -1284,20 +1358,38 @@ func _build_card_strip(base: Control) -> void:
 		kind.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		inner.add_child(kind)
 		_card_buttons.append(holder)
+		_card_holders.append(holder)
+		_card_texs.append(tex)
 	_relayout_cards()
-
 
 func _relayout_cards() -> void:
 	if _card_strip == null:
 		return
-	var strip_w: float = maxf(420.0, _vw - 540.0)
-	_card_strip.position = Vector2(180, _vh - 184)
-	_card_strip.size = Vector2(strip_w, 176)
-	_card_rect = Rect2(_card_strip.position, _card_strip.size)
+	var m := _layout()
+	var strip: Rect2 = m["strip"]
+	_card_strip.position = strip.position
+	_card_strip.size = strip.size
+	_card_rect = strip
+	if _card_grid != null:
+		_card_grid.columns = int(m["cols"])
+		var cw: float = (strip.size.x - _card_pad * 2.0 - float(m["card_gap"]) * float(int(m["cols"]) - 1)) / float(m["cols"])
+		var ch: float = (strip.size.y - float(m["card_head"]) - float(m["card_gap"]) * float(int(m["rows"]) - 1)) / float(m["rows"])
+		_card_w = cw
+		_card_gap = float(m["card_gap"])
+		for h in _card_holders:
+			var pc: PanelContainer = h as PanelContainer
+			if pc != null:
+				pc.custom_minimum_size = Vector2(cw, ch)
+		# 卡片缩略图留出名字两行（约 34px）
+		for tx in _card_texs:
+			var tr: TextureRect = tx as TextureRect
+			if tr != null:
+				tr.custom_minimum_size = Vector2(cw - 4.0, maxf(28.0, ch - 34.0))
 	if _toast != null:
-		_toast.position = Vector2(_vw * 0.5 - 320, 58)
+		var tz: Rect2 = m["toast"]
+		_toast.position = tz.position
+		_toast.size = tz.size
 	_refresh_cards()
-
 
 func _refresh_cards() -> void:
 	for i in range(_card_buttons.size()):
@@ -1644,33 +1736,63 @@ func _relayout() -> void:
 		return
 	_vw = s.x
 	_vh = s.y
-	_joy_origin = Vector2(24.0, _vh - 164.0)
+	var m := _layout()
+	var panel_rect: Rect2 = m["panel"]
+	_cam_dist = float(m["cam_dist"])
+	_view_shift = float(m["view_shift"])
+	_face_shift = float(m["face_shift"])
+	_joy_origin = m["joy"]
+	if _joy_panel != null:
+		_joy_panel.position = _joy_origin
+		_joy_panel.size = Vector2(m["joy_size"], m["joy_size"])
+		if _knob != null:
+			_knob.position = Vector2(42, 42)
+	for i in range(_action_btns.size()):
+		var b: Button = _action_btns[i] as Button
+		if b != null:
+			b.position = Vector2(float(m["btn_x0"]) + i * (float(m["btn_w"]) + float(m["btn_gap"])), m["btn_y"])
+			b.size = Vector2(m["btn_w"], m["btn_h"])
 	if _hud_fps != null:
 		_hud_fps.position = Vector2(_vw - 120, 8)
+	if _status != null:
+		_status.size = Vector2(_vw - 32, 26)
+		_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if _is_portrait_screen() else TextServer.AUTOWRAP_OFF
+	if _hud_meta != null:
+		_hud_meta.text = "写实真人 · 跑跳跳舞 · 捏脸换装 · v1.1.0" if _is_portrait_screen() \
+			else "写实真人 · 可跑跳跳舞 · 捏脸/肤色/贴身换装 · v1.1.0"
 	if _panel != null:
-		_panel.size = Vector2(310, _vh - 170)
+		_panel.position = panel_rect.position
+		_panel.size = panel_rect.size
 	_relayout_cards()
+	print("[LAYOUT] relayout %s %.0fx%.0f" % ["portrait" if _is_portrait_screen() else "landscape", _vw, _vh])
 
-
-# ---------------------------------------------------------------- 输入：卡片命中修复
 func _card_index_at(p: Vector2) -> int:
 	if not _card_rect.has_point(p) or _cards.is_empty():
 		return -1
-	# 卡片栏内去掉标题行(约 22px)与左右内边距，按等宽格子命中
+	var m := _layout()
+	var cols: int = int(m["cols"])
+	var rows: int = int(m["rows"])
+	var gap: float = float(m["card_gap"])
 	var x: float = p.x - _card_rect.position.x - _card_pad
-	var y: float = p.y - _card_rect.position.y
-	if y < 20.0:
+	var y: float = p.y - _card_rect.position.y - float(m["card_head"])
+	if y < 0.0:
 		return -1
 	var inner_w: float = _card_rect.size.x - _card_pad * 2.0
-	var n: int = _cards.size()
-	var step: float = (inner_w - _card_gap * float(n - 1)) / float(n) + _card_gap
-	var i: int = int(x / step)
-	if i < 0 or i >= _cards.size():
+	var inner_h: float = _card_rect.size.y - float(m["card_head"])
+	var cw: float = (inner_w - gap * float(cols - 1)) / float(cols)
+	var ch: float = (inner_h - gap * float(rows - 1)) / float(rows)
+	var col: int = int(x / (cw + gap))
+	var row: int = int(y / (ch + gap))
+	if col < 0 or col >= cols or row < 0 or row >= rows:
 		return -1
-	return i
-
+	# 落在格间空隙里不算命中
+	if x - col * (cw + gap) > cw or y - row * (ch + gap) > ch:
+		return -1
+	var idx: int = row * cols + col
+	return idx if idx < _cards.size() else -1
 
 func _input(event: InputEvent) -> void:
+	var look_zone: Rect2 = _layout()["look_zone"]
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
 		if t.pressed:
@@ -1682,7 +1804,7 @@ func _input(event: InputEvent) -> void:
 			if joy_rect.has_point(t.position):
 				_joy_index = t.index
 				_update_joy(t.position)
-			elif t.position.x > _vw * 0.42 and not _panel.visible:
+			elif look_zone.has_point(t.position) and not _panel.visible:
 				_look_index = t.index
 				_look_last = t.position
 		else:
@@ -1755,14 +1877,16 @@ func _process(delta: float) -> void:
 			_anim.play(target, 0.22)
 			_last_anim = target
 
+	# 竖屏底部有 430px 操作区，相机与注视点同步下移 _view_shift：
+	# 这是纯平移，视线方向不变，人物在画面里整体上移、不会被卡片条挡住。
 	if _portrait:
-		var face_pt := _root.position + Vector3(0, 1.62, 0.02)
+		var face_pt := _root.position + Vector3(0, 1.62 - _face_shift, 0.02)
 		_camera.position = face_pt + Vector3(0, 0.02, 1.30)
 		_camera.look_at(face_pt + Vector3(0, -0.01, 0))
 	else:
-		var target_pt := _root.position + Vector3(0, 1.15, 0)
-		var horiz := _dist * cos(_pitch)
-		_camera.position = target_pt + Vector3(sin(_yaw) * horiz, sin(_pitch) * _dist + 0.45, cos(_yaw) * horiz)
+		var target_pt := _root.position + Vector3(0, 1.15 - _view_shift, 0)
+		var horiz := _cam_dist * cos(_pitch)
+		_camera.position = target_pt + Vector3(sin(_yaw) * horiz, sin(_pitch) * _cam_dist + 0.45, cos(_yaw) * horiz)
 		_camera.look_at(target_pt + Vector3(0, 0.25, 0))
 
 	if _fox_root != null:
