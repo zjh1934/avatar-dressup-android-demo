@@ -1,67 +1,57 @@
-# 贴身写实服装 atlas
+# 美术资源来源与许可（v0.8.0）
 
-这 8 份 1024×1024 的 PNG 字节（存成 `.bin`）**不是卡面、不是 UI 素材**，是直接贴在 3D 真人网格表面的「衣服」。
+这一版把「代码画的色块 + 小照片脸」整套换掉了。三条来源全部实际落地，不是列清单。
 
-## 为什么存在
+## A. 生图工具（10 张，同一套视觉语言）
 
-v0.5.0 及以前把上衣做成 `BoxMesh`、帽子做成 `CylinderMesh`、鞋做成 `BoxMesh` 扣在人体外面，人变成一个红色方盒子 —— 用户截图里那个「我的世界」方块人就是这么来的。
+统一 prompt 体系：3:4 / 16:9，写实摄影级，都市黄昏，暖橙侧逆光 + 冷蓝环境光，低饱和高级灰调。
+先出一张女性定妆母版，再用它作图生图基准生成另外 8 张（换人 / 换装），因此 9 张角色图的构图、背景、光影、色调一致。
 
-v0.6.0 起全部删除：衣服 = 人体网格表面本身的贴图。这样：
+| 用途 | 文件 |
+|---|---|
+| 9 张角色定妆照 | `tools/../art_new/*.png`（生成源，见 `tools/build_art_v2.py` 的 `SETS` 映射） |
+| 黄昏城市背景板 | `art_new/city.png` → `assets/world/city_backdrop.jpg` |
+| 8 张卡面 | `tools/art_v2/card_*.jpg` → `tools/card_source/*.jpg` → `assets/cards/*.png`（PNG 内嵌角色数据） |
 
-- 人体曲线保留（不再是方盒子）
-- 34 个 morph 顶点捏脸照常生效（顶点变形，贴图跟着走）
-- 23 骨骼蒙皮动画照常生效
-- 永不存在「衣服穿模 / 装备和身体不同步」
-- 换装只是换一张贴图，移动端开销极小
+生成图右下角的水印由 `remove_watermark()`（OpenCV inpaint）去掉。
 
-## UV 约定（必须与 `tools/build_human_glb.py` 一致）
+## B. 网上 CC0 贴图（27 张，可商用免署名）
 
-```
-u = 0.5 + atan2(z, x) / 2π     正面(+Z)=0.75  背面(-Z)=0.25  右侧=0.5  左侧=0/1
-v = 1 - y / 1.75               头顶=0  脚底=1
-```
+来源：`zuujis-cc0/polyhaven-textures-*` 镜像仓库，原始资源来自 **Poly Haven**，以 **CC0（公有领域）** 发布；镜像仓库自带 `LICENSE` 与 `MANIFEST.tsv`。
+实际下载走 `raw.githubusercontent.com` 与 `cdn.jsdelivr.net`（沙盒里直连 `dl.polyhaven.org` / `ambientcg.com` 返回 403）。
 
-| v 区间 | 对应身体 | 画的内容 |
-|---|---|---|
-| 0.000–0.165 | 头 | AI 生成的写实人脸（正面 u≈0.75）+ 代码画的头发 |
-| 0.165–0.440 | 躯干 + 手臂 | 上衣布料、领口、门襟、纽扣、口袋、袖口 |
-| 0.440–0.935 | 腿 | 下装布料、裤中缝、腰线 |
-| 0.935–1.000 | 脚 | 皮革鞋、鞋面高光 |
+| 类别 | 用到的材质 |
+|---|---|
+| 布料 / 皮革 | `denim_fabric`、`denim_fabric_04`、`cotton_jersey`、`caban`、`crepe_satin`、`floral_jacquard`、`curly_teddy_natural`、`gingham_check`、`brown_leather(nor)` 等 |
+| 地面 | `asphalt_01`、`clean_asphalt`、`road_damaged`、`worn_asphalt`、`brick_pavement`、`concrete_floor_02` |
+| 建筑 | `brick_wall_04`、`brick_wall_10`、`concrete_wall_008` |
 
-## 每张图里有什么
+下载缓存：`art_new/cc0/*.jpg`（1K JPG，albedo + normal + roughness）。全部经过统一 LUT 调色后才进包。
 
-- **布料**：斜纹 / 针织 / 皮革 / 牛仔 / 呢料 6 种，织纹用正弦与噪声叠出来，带垂直褶皱明暗、纤维颗粒
-- **服装结构**：V 形领口、门襟竖线、7 颗纽扣、对称口袋、袖口、裤中缝、腰线、鞋面横纹
-- **配件**：按 PNG 卡里 10 个部位状态画帽子、眼镜、披风、手套、手持、吊坠
-- **体积光**：按 u 做圆柱明暗，正面亮、侧面暗
-- **颜色**：来自 `assets/cards/cards.json` 的 `top` / `bottom` / `shoes` / `skin` / `hair` / `gloss`
+## C. 代码画
 
-## 生成
+`tools/build_art_v2.py`：
+- `lut()`：暗部偏冷蓝、亮部偏暖橙、降饱和、细胶片颗粒 —— **所有**照片 / CC0 / 结构线都过这一层，消除拼贴感
+- `soft_light()`：把 CC0 织纹叠回实拍衣服，补回拉伸损失的高频细节
+- `draw_garment()`：领口 V、门襟、纽扣、口袋、裤缝的轻量结构线（无横贯色带）
+- `remove_watermark()` / `person_mask()`：OpenCV inpaint 去角标、grabCut + 最大连通域抠人
+- 羽化融合、段间过渡、暗角
+
+## 产物与自查
+
+- `assets/art/atlas_*.bin`：8 张 1024² 贴身服装 atlas（原样 PNG 字节，换扩展名以避开 Godot 导入）
+- `assets/world/*.jpg`：城市背景板 + CC0 地面/立面
+- `tools/art_v2/preview_atlas.png`、`preview_world.png`、`美术打磨对照.png`：**自己看过**的自查拼版
+
+## 重新生成
 
 ```bash
-python3 tools/build_human_glb.py   # 人体 GLB + 圆柱 UV（改了 UV 必须重跑）
-python3 tools/build_atlas.py       # 生图裁脸 + 代码画布料 → 8 张 atlas + atlas_preview.png
-python3 tools/build_world_art.py   # 世界贴图（见 ../world/README.md）
+python3 tools/build_art_v2.py      # 需要 art_new/ 下的生成图与 CC0 缓存
+python3 tools/build_cards.py       # 用新卡面底图重建 8 张 PNG 数据卡
 ```
 
-`tools/art_output/preview_atlas.png` 是 8 张的拼版，用来肉眼检查有没有贴歪。**注意 atlas 是 UV 展开图，横着看是一条条布带，贴到圆柱人体上才是穿衣服的样子** —— 别把它当立绘看。
+## 仍然的边界
 
-## 运行时合成
-
-`scripts/main.gd` 的 `_compose_look_texture()`：
-
-1. `FileAccess.get_file_as_bytes()` 读 `.bin` 里的原始 PNG → `Image.load_png_from_buffer()`。
-   **为什么是 `.bin` 不是 `.png`**：Godot 会把 `*.png` 导入成 `.ctex` 并丢掉原文件，导出 APK 后 `res://assets/art/*.png` 就读不到字节；
-   改成 `.bin` 后它是未导入的普通文件，`export_presets.cfg` 的 `include_filter` 能把它原样打进包，Android 上永远拿得到 CPU 图，
-   同时绕开 VRAM 压缩纹理 `Texture2D.get_image()` 返回 null 的坑。
-2. 服装卡：把头部 UV 区 `blit_rect` 成当前人物卡的写实脸（点服装卡只换衣服）
-3. 按 10 部位状态 + 7 项外观细项 `fill_rect` 叠加半透明层
-4. `blend_rect` 合成 → `ImageTexture.create_from_image()` → 人体材质 `albedo_texture`
-
-日志打 `[ATLAS] compose ok id=... face=... slots=10`，CI 强制断言这行出现。
-
-## 来源与授权
-
-- 脸部：AI 生成的写实立绘（`tools/art_source/char_*_real.jpg`），仅作原型演示、不单独转售
-- 其余：本仓库原创代码绘制，随 MIT 释出
-- 正式发行请替换为自有或已授权的写实人脸与布料扫描贴图；Fab 上的 Quixel Megascans 自 2026-11-05 起全库免费、Fab Standard License 可商用，含大量 PBR 织物与皮肤材质
+- 这些是 **UV 贴图与卡面**，不是写实高模。3D 人体仍是 13,380 顶点的 MakeHuman 参数化网格；写实高模 / 布料物理 / 扫描级建筑仍需自有或授权资产（MetaHuman、CC5、Fab Megascans）。
+- 抠图在少数图的手臂边缘仍有浅色残影；`美术打磨对照.png` 里能看到，没有藏。
+- 生成图来自 AI 生图工具；CC0 贴图可商用免署名；两者都可用于本项目。

@@ -360,7 +360,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.1.0
-          name: v0.1.0 · 开源内核集成版（46 捏脸 / 14 槽 / 5 妆容）
+          name: v0.1.0 · 美术打磨版（写实定妆照 + CC0 PBR 贴图）
           body_path: RELEASE_NOTES.md
           files: avatar-dressup-demo.apk
           draft: false

@@ -525,7 +525,7 @@ var _slot_defs := [
 var _slot_states: Array = [1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 var _slot_styles := ["无", "轻装", "重装"]
 
-# v0.7.0：从 5 个开源项目合成的角色规范（见 tools/build_avatar_schema.py）
+# v0.8.0：从 5 个开源项目合成的角色规范（见 tools/build_avatar_schema.py）
 var _schema: Dictionary = {}
 var _adv_group := 0
 var _adv_groups: Array = []
@@ -753,7 +753,7 @@ var _atlas_id := "char_male"
 var _face_atlas_id := "char_male"
 
 
-# ---------------------------------------------------------------- 开源项目集成层 v0.7.0
+# ---------------------------------------------------------------- 开源项目集成层 v0.8.0
 # UMA / Frever / angelica-wardrobe / knead_proj / UnityDemo_Avatar2 / GWP / TomeAJerry
 func _load_schema() -> void:
 	var raw := FileAccess.get_file_as_bytes("res://assets/config/avatar_schema.bin")
@@ -1088,7 +1088,7 @@ func _build_ui() -> void:
 		base.theme = theme
 	_ui.add_child(base)
 
-	_hud_meta = _label("写实真人 · 开源内核集成版 · 46 捏脸 / 14 槽 / 5 妆容 · com.yuanbao.avatardressup · v0.7.0 · 固定签名", 12, Color8(180, 205, 220))
+	_hud_meta = _label("写实真人 · 开源内核集成版 · 46 捏脸 / 14 槽 / 5 妆容 · com.yuanbao.avatardressup · v0.8.0 · 固定签名", 12, Color8(180, 205, 220))
 	_hud_meta.position = Vector2(16, 8)
 	base.add_child(_hud_meta)
 

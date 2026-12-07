@@ -1,52 +1,38 @@
-## v0.1.0 · 开源内核集成版（46 捏脸 / 14 槽 / 5 妆容）APK
+## v0.1.0 · 美术打磨版 APK
 
 **直接下载（直链永久不变）**：[avatar-dressup-demo.apk](https://github.com/zjh1934/avatar-dressup-android-demo/releases/download/v0.1.0/avatar-dressup-demo.apk)
 
 自动横屏，无联网、无登录、无 Google Play。装过上一版直接覆盖，不用卸。
 
-### 这轮不是再列清单，是真的把代码搬进来了
+### 这轮只干一件事：把「缝合怪」改成能看的画面
 
-用户给了 10 个 GitHub 仓库，要求「能用的东西直接拿过来用上」。本轮拉下 38 个源码文件逐行读，把 5 个项目的内核合进工程，CI 已跑通：
+上一版的 atlas 是「小照片脸 + 纯色矩形 + 噪声条纹 + 横贯色带」。这轮三条美术资源路径全部用上，而且自己逐张看过结果：
 
-| 项目 | 搬进来的东西 | 落在哪 |
-|---|---|---|
-| **UMA** (MIT) | DNA / Wardrobe Recipe / **BlendshapeTransfer（衣服跟体型变）** / 存读档设计 | `avatar_schema.json`、`_warp_atlas_by_body()` |
-| **Frever Open** (MIT) | 滑条分组 `DNASlidersGroupingSettings`、**14 类衣柜** | 14 槽全链路、Unity `AvatarSchema.cs` |
-| **angelica-wardrobe** (代码 MIT) | `face_morph.py` 的 40+ 项捏脸命名与 `slider_scale`、`body_shape.py` 的 8 组体型骨骼、`build_sets.py` 套装目录 | **46 项捏脸滑条**、8 组体型、8 套目录 |
-| **knead_proj** (MIT) | `FaceMakeupShader.shader` 的五部位 HSB / Rot2d / `LayerLinearLight`、`BonesControl.cs` 的「捏脸骨骼与动画骨骼分离」 | 5 张妆容贴图 + 运行时 HSB 合成 + **14 根新增脸部骨骼** |
-| **UnityDemo_Avatar2** | `Character.ChangePart` 共享骨架、`FaceDecal.TransformUV` 贴花矩阵 | Unity `AvatarPartSwap.cs` / `FaceDecal.cs` / `FaceMakeup_URP.shader` |
-| **GWP + waifu-world** | `thermal_rules.json` 温控、四档画质 | `QualityTiers.cs` / `_apply_quality()` |
-| **TomeAJerry** | 摇杆与第三人称相机 | 沿用其控制结构 |
+**① 生图工具（10 张，同一套视觉语言）**
+先用统一 prompt 出一张写实女性定妆母版（3:4，都市黄昏，暖橙侧逆光 + 冷蓝环境光，低饱和高级灰），再以它为基准做 8 次图生图换人 / 换装，得到 9 张构图、背景、光影、色调完全一致的定妆照；另出一张 16:9 黄昏城市街景背景板。
 
-### 具体变化
+**② 网上 CC0 贴图（27 张，可商用免署名）**
+`zuujis-cc0/polyhaven-textures-*` 镜像，原始资源来自 Poly Haven，CC0。经 `raw.githubusercontent.com` / `cdn.jsdelivr.net` 下载 1K PBR：牛仔、棉毛圈、呢料、缎面、皮革暗纹、格纹、泰迪绒、沥青、砖铺、混凝土，含 albedo / normal / roughness。
 
-- **人体 GLB 从 23 → 37 骨骼**：新增 forehead / brow_l/r / eye_l/r / nose_bridge / nose_tip / cheek_l/r / jaw / mouth / chin / ear_l/r，3,988 个面部正面顶点权重改派给它们。34 个 morph 与 23 根身体骨骼的走跑动画完全保留。
-- **捏脸从 17 组 → 46 项**：基础页 17 组 morph 顶点位移；新增「进阶捏脸」页按 6 个分组（脸型/上庭/中庭/下庭/眉眼/五官）显示骨骼级滑条，另有 8 组体型滑条。滑条换算照抄 angelica 的 `s = 1+(v-128)/128*min(factor,cap)`。
-- **衣服跟着体型变**：拖体型滑条时，atlas 的躯干 / 腿 / 手臂 v 带做水平重采样——CPU 版 UMA BlendshapeTransfer，衣服不再和身体脱节。
-- **妆容从 3 个色块 → 5 部位 RT 合成**：眉妆 / 眼影 / 瞳色 / 唇齿 / 面纹各有独立贴图、色相 / 饱和度 / 浓淡，按 knead_proj 的 HSV + LinearLight 公式叠到脸上。
-- **换装从 10 槽 → 14 槽**：Frever 服装包分类。8 张 PNG 数据卡升级到 v3，卡里带 46 项骨骼捏脸、8 组体型、5 部位妆容、14 槽状态。
-- **画质四档**：省电 / 均衡 / 高清 / 极致，控制 FPS 上限、阴影、MSAA、雾；低帧持续 8 分钟自动降档。
-- `unity/` 新增 5 个可直接用的文件（URP 妆容 shader、贴花 UV 矩阵、共享骨架换装、规范读取、画质温控），资源与 Godot 同一份。
+**③ 代码画**
+统一 LUT（暗部冷蓝 / 亮部暖橙 / 降饱和 / 胶片颗粒，所有素材都过这一层）、soft-light 把 CC0 织纹叠回实拍衣服、轻量结构线（领口/门襟/纽扣/口袋/裤缝）、OpenCV inpaint 去生成图角标、grabCut + 最大连通域抠人、羽化融合与暗角。
 
-### CI 实证（全绿）
+### 落地结果
 
-```
-[SCHEMA] v3 face=46 bone=14 body=8 makeup=5 slots=14 tiers=4 groups=6
-[SMOKE] _ready ok: model=HumanRealistic.glb bones=37 morphs=34 cards=8
-[BONE] 捏脸骨骼驱动 ok face=46 body=8
-[BODY] 衣服随体型形变 ok
-[MAKEUP] 5 部位 HSB + LinearLight 合成 ok
-[ATLAS] compose ok id=char_male face=char_male slots=14
-APK 内街区贴图: 5 atlas: 8 config: 7   →   APK 结构校验: OK
-```
+- **8 张 atlas 重做**：整张写实人物一次连续展开，删掉镜像双头、对称接缝、横贯色带、重复平铺图案；衣服有真实褶皱、光影、织纹
+- **8 张卡面换成统一风格定妆照**，PNG 的 `tEXt:avatarcard` 仍内嵌完整角色数据（v3 / 14 槽 / 46 捏脸）
+- **世界贴图换成生图街景 + CC0 沥青 / 砖铺 / 混凝土 / 玻璃幕墙裁片**
+- `assets/art/README.md` 记录全部来源与许可；`tools/art_v2/美术打磨对照.png` 是新旧对照自查图
 
-包名 `com.yuanbao.avatardressup`、签名 SHA-256、横屏校验全部通过；versionName `0.7.0`。
+### 自查过的坑（都改了）
+
+镜像拼贴出现两个头 → 改单张；对称接缝 → 禁镜像；横贯色带 → 删；平铺导致多人复制 → 改一次展开；抠图误判在手臂旁留黑块 → 最大连通域 + 填洞；头部矩形框 → 用同图头部横条作底再居中贴脸。
 
 ### 诚实的边界
 
-1. **写实角色模型与贴图带版权，开源圈只放系统与骨架**——这轮把系统层补齐了，但写实高模、布料物理、扫描级城市资产仍需自有或授权。GitHub 不会送。
-2. `unity/` 的 5 个 C# / shader 文件**未在 Unity 内编译验证**（沙盒无 Unity），个别版本 API 差异按编译器提示微调。
-3. Release 直链仍是 Godot 验证壳：Actions 公共 runner 没有 Unity / 团结引擎 license。Unity 包按 `unity/SETUP.md` 在本机出。
-4. CI 证明引擎启动跑帧、数据链路全通、签名可覆盖；**真机帧率与发热仍请实测**。headless 无渲染器模式会刷 `ERROR: Parameter "m" is null` 引擎噪声，不是脚本错误。
+1. 这些是 **UV 贴图与卡面，不是写实高模**。3D 人体仍是 13,380 顶点的 MakeHuman 参数化网格；写实高模、布料物理、扫描级建筑仍需自有或授权资产。
+2. 少数图手臂边缘有浅抠图残影，对照图里能看到，没藏。
+3. `unity/` 的 C# / shader 未在 Unity 内编译验证；直链仍是 Godot 验证壳（Actions 无 Unity license）。
+4. CI 证明引擎启动跑帧、数据链路、签名可覆盖；**真机帧率与发热仍请实测**。
 
-完整对照见仓库 [README](https://github.com/zjh1934/avatar-dressup-android-demo#readme) 与 [assets/config/README.md](https://github.com/zjh1934/avatar-dressup-android-demo/blob/main/assets/config/README.md)。
+包名 `com.yuanbao.avatardressup`、签名、横屏全部不变；versionName `0.8.0`。
