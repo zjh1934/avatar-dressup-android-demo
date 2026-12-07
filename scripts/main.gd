@@ -1044,9 +1044,9 @@ func _compose_look_texture() -> Texture2D:
 
 	# 肤色 / 皮肤纹理：叠在写实脸之上、妆容色层之下，保留五官明暗与毛孔
 	if _skin_layers != null:
-		var tone: Image = _skin_layers.get_rect(Rect2i(0, _skin_tone * 168, 1024, 168))
+		var tone: Image = _skin_layers.get_region(Rect2i(0, _skin_tone * 168, 1024, 168))
 		img.blend_rect(tone, Rect2i(0, 0, 1024, 168), Vector2i(0, 0))
-		var det: Image = _skin_layers.get_rect(Rect2i(0, (6 + _skin_detail) * 168, 1024, 168))
+		var det: Image = _skin_layers.get_region(Rect2i(0, (6 + _skin_detail) * 168, 1024, 168))
 		img.blend_rect(det, Rect2i(0, 0, 1024, 168), Vector2i(0, 0))
 
 	var layer: Image = Image.create_empty(1024, 1024, false, Image.FORMAT_RGBA8)
