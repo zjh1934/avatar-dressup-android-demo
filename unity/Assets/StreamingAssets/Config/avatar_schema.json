@@ -1,0 +1,1004 @@
+{
+  "version": 3,
+  "sources": [
+    {
+      "repo": "umasteeringgroup/UMA",
+      "license": "MIT",
+      "used": "DNA/WardrobeRecipe/BlendshapeTransfer 设计"
+    },
+    {
+      "repo": "FriendFactory/frever-open",
+      "license": "MIT",
+      "used": "滑条分组 + 14 类衣柜"
+    },
+    {
+      "repo": "TienQuangPP/angelica-wardrobe",
+      "license": "MIT(代码)",
+      "used": "捏脸滑条命名/体型骨骼/套装目录"
+    },
+    {
+      "repo": "huailiang/knead_proj",
+      "license": "MIT",
+      "used": "5 部位妆容 HSB + 骨骼捏脸"
+    },
+    {
+      "repo": "xieliujian/UnityDemo_Avatar2",
+      "license": "参考",
+      "used": "共享骨架 ChangePart / 脸贴花 UV 矩阵"
+    },
+    {
+      "repo": "Pritom11556/GWP",
+      "license": "参考",
+      "used": "移动端温控分档"
+    },
+    {
+      "repo": "MetaXR/TomeAJerry",
+      "license": "参考",
+      "used": "摇杆与第三人称相机"
+    }
+  ],
+  "slider_scale": "s = 1 + (v-128)/128 * min(factor, cap)   # angelica face_morph.py",
+  "body_slider_scale": "s = 1 + (v-128)/128 * 0.99            # angelica body_shape.py",
+  "face_sliders": [
+    {
+      "k": "ScaleFaceH",
+      "n": "脸宽",
+      "g": "脸型",
+      "factor": 0.3,
+      "mode": "morph",
+      "neg": "face_width_narrow",
+      "pos": "face_width_wide",
+      "v": 128
+    },
+    {
+      "k": "ScaleFaceV",
+      "n": "脸高",
+      "g": "脸型",
+      "factor": 0.3,
+      "mode": "morph",
+      "neg": "chin_short",
+      "pos": "chin_long",
+      "v": 128
+    },
+    {
+      "k": "ScaleCheek",
+      "n": "脸颊",
+      "g": "脸型",
+      "factor": 0.5,
+      "mode": "morph",
+      "neg": "face_fat_thin",
+      "pos": "face_fat_full",
+      "v": 128
+    },
+    {
+      "k": "ScaleJawH",
+      "n": "下颌宽",
+      "g": "脸型",
+      "factor": 0.5,
+      "mode": "morph",
+      "neg": "chin_narrow",
+      "pos": "chin_wide",
+      "v": 128
+    },
+    {
+      "k": "ScaleChainH",
+      "n": "下巴长",
+      "g": "脸型",
+      "factor": 0.99,
+      "mode": "morph",
+      "neg": "chin_short",
+      "pos": "chin_long",
+      "v": 128
+    },
+    {
+      "k": "ScaleEyeH",
+      "n": "眼宽",
+      "g": "五官",
+      "factor": 0.7,
+      "mode": "morph",
+      "neg": "eye_small",
+      "pos": "eye_large",
+      "v": 128
+    },
+    {
+      "k": "ScaleEyeV",
+      "n": "眼高",
+      "g": "五官",
+      "factor": 1.0,
+      "mode": "morph",
+      "neg": "eye_small",
+      "pos": "eye_large",
+      "v": 128
+    },
+    {
+      "k": "ScaleBrowH",
+      "n": "眉宽",
+      "g": "五官",
+      "factor": 0.4,
+      "mode": "morph",
+      "neg": "eye_small",
+      "pos": "eye_large",
+      "v": 128
+    },
+    {
+      "k": "ScaleBrowV",
+      "n": "眉高",
+      "g": "五官",
+      "factor": 1.0,
+      "mode": "morph",
+      "neg": "eye_small",
+      "pos": "eye_large",
+      "v": 128
+    },
+    {
+      "k": "ScaleNoseTipH",
+      "n": "鼻头宽",
+      "g": "五官",
+      "factor": 0.8,
+      "mode": "morph",
+      "neg": "nose_thin",
+      "pos": "nose_wide",
+      "v": 128
+    },
+    {
+      "k": "ScaleNoseTipV",
+      "n": "鼻高",
+      "g": "五官",
+      "factor": 0.6,
+      "mode": "morph",
+      "neg": "nose_short",
+      "pos": "nose_long",
+      "v": 128
+    },
+    {
+      "k": "ScaleBridgeTipH",
+      "n": "鼻梁宽",
+      "g": "五官",
+      "factor": 0.8,
+      "mode": "morph",
+      "neg": "nose_thin",
+      "pos": "nose_wide",
+      "v": 128
+    },
+    {
+      "k": "ScaleMouthH",
+      "n": "嘴宽",
+      "g": "五官",
+      "factor": 0.6,
+      "mode": "morph",
+      "neg": "mouth_narrow",
+      "pos": "mouth_wide",
+      "v": 128
+    },
+    {
+      "k": "ScaleEar",
+      "n": "耳大小",
+      "g": "五官",
+      "factor": 1.0,
+      "mode": "morph",
+      "neg": "cheek_low",
+      "pos": "cheek_high",
+      "v": 128
+    },
+    {
+      "k": "ScaleUpPart",
+      "n": "上庭",
+      "g": "脸型",
+      "factor": 0.4,
+      "mode": "morph",
+      "neg": "face_age_young",
+      "pos": "face_age_old",
+      "v": 128
+    },
+    {
+      "k": "ScaleMiddlePart",
+      "n": "中庭",
+      "g": "脸型",
+      "factor": 0.4,
+      "mode": "morph",
+      "neg": "cheek_low",
+      "pos": "cheek_high",
+      "v": 128
+    },
+    {
+      "k": "ScaleDownPart",
+      "n": "下庭",
+      "g": "脸型",
+      "factor": 0.4,
+      "mode": "morph",
+      "neg": "chin_short",
+      "pos": "chin_long",
+      "v": 128
+    },
+    {
+      "k": "OffsetForeheadH",
+      "n": "额头左右",
+      "g": "上庭",
+      "factor": 0.02,
+      "mode": "bone",
+      "bone": "forehead",
+      "axis": "x",
+      "v": 128
+    },
+    {
+      "k": "OffsetForeheadV",
+      "n": "额头高低",
+      "g": "上庭",
+      "factor": 0.02,
+      "mode": "bone",
+      "bone": "forehead",
+      "axis": "y",
+      "v": 128
+    },
+    {
+      "k": "OffsetForeheadZ",
+      "n": "额头前后",
+      "g": "上庭",
+      "factor": 0.02,
+      "mode": "bone",
+      "bone": "forehead",
+      "axis": "z",
+      "v": 128
+    },
+    {
+      "k": "ScaleForehead",
+      "n": "额头大小",
+      "g": "上庭",
+      "factor": 0.1,
+      "mode": "bone",
+      "bone": "forehead",
+      "axis": "s",
+      "v": 128
+    },
+    {
+      "k": "OffsetBrowH",
+      "n": "眉左右",
+      "g": "眉眼",
+      "factor": 0.01,
+      "mode": "bone",
+      "bone": "brow_l",
+      "axis": "x",
+      "v": 128
+    },
+    {
+      "k": "OffsetBrowV",
+      "n": "眉高低",
+      "g": "眉眼",
+      "factor": 0.01,
+      "mode": "bone",
+      "bone": "brow_l",
+      "axis": "y",
+      "v": 128
+    },
+    {
+      "k": "RotateBrow",
+      "n": "眉角度",
+      "g": "眉眼",
+      "factor": 0.8,
+      "mode": "bone",
+      "bone": "brow_l",
+      "axis": "r",
+      "v": 128
+    },
+    {
+      "k": "ScaleEyeBall",
+      "n": "眼球大小",
+      "g": "眉眼",
+      "factor": 0.8,
+      "mode": "bone",
+      "bone": "eye_l",
+      "axis": "s",
+      "v": 128
+    },
+    {
+      "k": "OffsetEyeH",
+      "n": "眼间距",
+      "g": "眉眼",
+      "factor": 0.01,
+      "mode": "bone",
+      "bone": "eye_l",
+      "axis": "x",
+      "v": 128
+    },
+    {
+      "k": "OffsetEyeV",
+      "n": "眼高低",
+      "g": "眉眼",
+      "factor": 0.01,
+      "mode": "bone",
+      "bone": "eye_l",
+      "axis": "y",
+      "v": 128
+    },
+    {
+      "k": "OffsetEyeZ",
+      "n": "眼凸出",
+      "g": "眉眼",
+      "factor": 0.01,
+      "mode": "bone",
+      "bone": "eye_l",
+      "axis": "z",
+      "v": 128
+    },
+    {
+      "k": "OffsetCheekH",
+      "n": "颧骨左右",
+      "g": "中庭",
+      "factor": 0.015,
+      "mode": "bone",
+      "bone": "cheek_l",
+      "axis": "x",
+      "v": 128
+    },
+    {
+      "k": "OffsetCheekV",
+      "n": "颧骨高低",
+      "g": "中庭",
+      "factor": 0.02,
+      "mode": "bone",
+      "bone": "cheek_l",
+      "axis": "y",
+      "v": 128
+    },
+    {
+      "k": "OffsetCheekZ",
+      "n": "颧骨前后",
+      "g": "中庭",
+      "factor": 0.02,
+      "mode": "bone",
+      "bone": "cheek_l",
+      "axis": "z",
+      "v": 128
+    },
+    {
+      "k": "OffsetNoseTipV",
+      "n": "鼻头高低",
+      "g": "中庭",
+      "factor": 0.01,
+      "mode": "bone",
+      "bone": "nose_tip",
+      "axis": "y",
+      "v": 128
+    },
+    {
+      "k": "ScaleNoseTipZ",
+      "n": "鼻头挺度",
+      "g": "中庭",
+      "factor": 1.0,
+      "mode": "bone",
+      "bone": "nose_tip",
+      "axis": "z",
+      "v": 128
+    },
+    {
+      "k": "OffsetBridgeTipZ",
+      "n": "鼻梁前后",
+      "g": "中庭",
+      "factor": 0.01,
+      "mode": "bone",
+      "bone": "nose_bridge",
+      "axis": "z",
+      "v": 128
+    },
+    {
+      "k": "ScaleJawV",
+      "n": "下颌长短",
+      "g": "下庭",
+      "factor": 0.5,
+      "mode": "bone",
+      "bone": "jaw",
+      "axis": "y",
+      "v": 128
+    },
+    {
+      "k": "ScaleJawSpecial",
+      "n": "下颌角",
+      "g": "下庭",
+      "factor": 0.01,
+      "mode": "bone",
+      "bone": "jaw",
+      "axis": "s",
+      "v": 128
+    },
+    {
+      "k": "OffsetJawH",
+      "n": "下颌左右",
+      "g": "下庭",
+      "factor": 0.01,
+      "mode": "bone",
+      "bone": "jaw",
+      "axis": "x",
+      "v": 128
+    },
+    {
+      "k": "OffsetMouthV",
+      "n": "嘴高低",
+      "g": "下庭",
+      "factor": 0.01,
+      "mode": "bone",
+      "bone": "mouth",
+      "axis": "y",
+      "v": 128
+    },
+    {
+      "k": "OffsetMouthZ",
+      "n": "嘴凸出",
+      "g": "下庭",
+      "factor": 0.02,
+      "mode": "bone",
+      "bone": "mouth",
+      "axis": "z",
+      "v": 128
+    },
+    {
+      "k": "ThickUpLip",
+      "n": "上唇厚",
+      "g": "下庭",
+      "factor": 1.0,
+      "mode": "bone",
+      "bone": "mouth",
+      "axis": "s",
+      "v": 128
+    },
+    {
+      "k": "ThickDownLip",
+      "n": "下唇厚",
+      "g": "下庭",
+      "factor": 1.0,
+      "mode": "bone",
+      "bone": "chin",
+      "axis": "s",
+      "v": 128
+    },
+    {
+      "k": "OffsetEarV",
+      "n": "耳高低",
+      "g": "五官",
+      "factor": 0.03,
+      "mode": "bone",
+      "bone": "ear_l",
+      "axis": "y",
+      "v": 128
+    },
+    {
+      "k": "ScaleEarBone",
+      "n": "耳大小",
+      "g": "五官",
+      "factor": 1.0,
+      "mode": "bone",
+      "bone": "ear_l",
+      "axis": "s",
+      "v": 128
+    },
+    {
+      "k": "OffsetForeheadH_R",
+      "n": "额头左右·右",
+      "g": "上庭",
+      "factor": 0.02,
+      "mode": "bone",
+      "bone": "forehead",
+      "axis": "x",
+      "v": 128
+    },
+    {
+      "k": "OffsetForeheadV_R",
+      "n": "额头高低·右",
+      "g": "上庭",
+      "factor": 0.02,
+      "mode": "bone",
+      "bone": "forehead",
+      "axis": "y",
+      "v": 128
+    },
+    {
+      "k": "OffsetForeheadZ_R",
+      "n": "额头前后·右",
+      "g": "上庭",
+      "factor": 0.02,
+      "mode": "bone",
+      "bone": "forehead",
+      "axis": "z",
+      "v": 128
+    }
+  ],
+  "body_sliders": [
+    {
+      "k": "headScale",
+      "n": "头大小",
+      "bone": "head",
+      "flags": [
+        0,
+        1,
+        1,
+        0
+      ],
+      "factor": 0.99,
+      "v": 128
+    },
+    {
+      "k": "upScale",
+      "n": "上身健壮度",
+      "bone": "spine2",
+      "flags": [
+        1,
+        1,
+        1,
+        0
+      ],
+      "factor": 0.99,
+      "v": 128
+    },
+    {
+      "k": "waistScale",
+      "n": "腰部围度",
+      "bone": "spine3",
+      "flags": [
+        0,
+        1,
+        1,
+        0
+      ],
+      "factor": 0.99,
+      "v": 128
+    },
+    {
+      "k": "armWidth",
+      "n": "上肢围度",
+      "bone": "l_shoulder",
+      "flags": [
+        0,
+        1,
+        0,
+        0
+      ],
+      "factor": 0.99,
+      "v": 128
+    },
+    {
+      "k": "legWidth",
+      "n": "下肢围度",
+      "bone": "l_upperleg",
+      "flags": [
+        0,
+        1,
+        0,
+        0
+      ],
+      "factor": 0.99,
+      "v": 128
+    },
+    {
+      "k": "handScale",
+      "n": "手大小",
+      "bone": "l_hand",
+      "flags": [
+        1,
+        1,
+        1,
+        0
+      ],
+      "factor": 0.99,
+      "v": 128
+    },
+    {
+      "k": "footScale",
+      "n": "脚大小",
+      "bone": "l_foot",
+      "flags": [
+        1,
+        1,
+        1,
+        0
+      ],
+      "factor": 0.99,
+      "v": 128
+    },
+    {
+      "k": "breastScale",
+      "n": "胸部高低",
+      "bone": "spine1",
+      "flags": [
+        0,
+        1,
+        1,
+        1
+      ],
+      "factor": 0.99,
+      "v": 128
+    }
+  ],
+  "makeup_parts": [
+    {
+      "k": "brow",
+      "n": "眉妆",
+      "tex": "makeup_brow.bin",
+      "rect": [
+        716,
+        66,
+        96,
+        22
+      ],
+      "h": 0.5,
+      "s": 0.5,
+      "b": 0.35,
+      "rot": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "off": [
+        0,
+        0
+      ]
+    },
+    {
+      "k": "eyeshadow",
+      "n": "眼影",
+      "tex": "makeup_eyeshadow.bin",
+      "rect": [
+        716,
+        88,
+        96,
+        20
+      ],
+      "h": 0.5,
+      "s": 0.5,
+      "b": 0.25,
+      "rot": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "off": [
+        0,
+        0
+      ]
+    },
+    {
+      "k": "iris",
+      "n": "瞳色",
+      "tex": "makeup_iris.bin",
+      "rect": [
+        722,
+        96,
+        84,
+        14
+      ],
+      "h": 0.5,
+      "s": 0.5,
+      "b": 0.2,
+      "rot": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "off": [
+        0,
+        0
+      ]
+    },
+    {
+      "k": "lip",
+      "n": "唇齿",
+      "tex": "makeup_lip.bin",
+      "rect": [
+        744,
+        124,
+        48,
+        14
+      ],
+      "h": 0.5,
+      "s": 0.5,
+      "b": 0.3,
+      "rot": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "off": [
+        0,
+        0
+      ]
+    },
+    {
+      "k": "facial",
+      "n": "面纹",
+      "tex": "makeup_facial.bin",
+      "rect": [
+        711,
+        12,
+        114,
+        146
+      ],
+      "h": 0.5,
+      "s": 0.5,
+      "b": 0.1,
+      "rot": 0.0,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "off": [
+        0,
+        0
+      ]
+    }
+  ],
+  "wardrobe_slots": [
+    {
+      "k": "haircut",
+      "n": "发型",
+      "group": "头部",
+      "uv": [
+        0,
+        0,
+        1024,
+        62
+      ]
+    },
+    {
+      "k": "headwear",
+      "n": "帽饰",
+      "group": "头部",
+      "uv": [
+        628,
+        8,
+        272,
+        88
+      ]
+    },
+    {
+      "k": "glasses",
+      "n": "眼镜",
+      "group": "头部",
+      "uv": [
+        716,
+        62,
+        108,
+        38
+      ]
+    },
+    {
+      "k": "makeup",
+      "n": "妆容",
+      "group": "头部",
+      "uv": [
+        711,
+        12,
+        114,
+        146
+      ]
+    },
+    {
+      "k": "jacket",
+      "n": "外套",
+      "group": "上装",
+      "uv": [
+        0,
+        165,
+        1024,
+        286
+      ]
+    },
+    {
+      "k": "outfit",
+      "n": "连体衣",
+      "group": "上装",
+      "uv": [
+        0,
+        165,
+        1024,
+        499
+      ]
+    },
+    {
+      "k": "pants",
+      "n": "裤装",
+      "group": "下装",
+      "uv": [
+        0,
+        451,
+        1024,
+        499
+      ]
+    },
+    {
+      "k": "skirt",
+      "n": "裙装",
+      "group": "下装",
+      "uv": [
+        0,
+        451,
+        1024,
+        380
+      ]
+    },
+    {
+      "k": "socks",
+      "n": "袜",
+      "group": "下装",
+      "uv": [
+        0,
+        830,
+        1024,
+        120
+      ]
+    },
+    {
+      "k": "shoes",
+      "n": "鞋",
+      "group": "足部",
+      "uv": [
+        0,
+        950,
+        1024,
+        74
+      ]
+    },
+    {
+      "k": "accessory",
+      "n": "配饰",
+      "group": "配件",
+      "uv": [
+        758,
+        194,
+        22,
+        28
+      ]
+    },
+    {
+      "k": "jewelry",
+      "n": "首饰",
+      "group": "配件",
+      "uv": [
+        750,
+        200,
+        40,
+        24
+      ]
+    },
+    {
+      "k": "gloves",
+      "n": "手套",
+      "group": "配件",
+      "uv": [
+        468,
+        318,
+        116,
+        56
+      ]
+    },
+    {
+      "k": "bodyface",
+      "n": "体妆",
+      "group": "配件",
+      "uv": [
+        88,
+        178,
+        344,
+        440
+      ]
+    }
+  ],
+  "quality_tiers": [
+    {
+      "k": "LOW",
+      "n": "省电",
+      "shadows": false,
+      "msaa": 0,
+      "tex": 512,
+      "lights": 2,
+      "fps": 30,
+      "fog": 0.006
+    },
+    {
+      "k": "MEDIUM",
+      "n": "均衡",
+      "shadows": true,
+      "msaa": 1,
+      "tex": 1024,
+      "lights": 4,
+      "fps": 45,
+      "fog": 0.008
+    },
+    {
+      "k": "HIGH",
+      "n": "高清",
+      "shadows": true,
+      "msaa": 2,
+      "tex": 1024,
+      "lights": 6,
+      "fps": 60,
+      "fog": 0.01
+    },
+    {
+      "k": "ULTRA",
+      "n": "极致",
+      "shadows": true,
+      "msaa": 4,
+      "tex": 2048,
+      "lights": 8,
+      "fps": 60,
+      "fog": 0.012
+    }
+  ],
+  "thermal": {
+    "drop_after_min": 8,
+    "fps_below": 22,
+    "step": 1,
+    "recover_after_min": 5,
+    "min_tier": "LOW"
+  },
+  "set_catalog": [
+    {
+      "id": "char_male",
+      "name": "都市·男",
+      "gender": "M",
+      "group": "日常",
+      "rarity": 1,
+      "default": true
+    },
+    {
+      "id": "char_alt",
+      "name": "都市·女",
+      "gender": "F",
+      "group": "日常",
+      "rarity": 1,
+      "default": true
+    },
+    {
+      "id": "coord_trench",
+      "name": "深蓝风衣",
+      "gender": "U",
+      "group": "通勤",
+      "rarity": 2,
+      "dye": true
+    },
+    {
+      "id": "coord_hoodie",
+      "name": "砖红卫衣",
+      "gender": "U",
+      "group": "休闲",
+      "rarity": 1,
+      "dye": true
+    },
+    {
+      "id": "coord_field",
+      "name": "军绿户外",
+      "gender": "U",
+      "group": "户外",
+      "rarity": 2,
+      "dye": true
+    },
+    {
+      "id": "coord_leather",
+      "name": "夜行皮革",
+      "gender": "U",
+      "group": "夜行",
+      "rarity": 3,
+      "dye": true
+    },
+    {
+      "id": "coord_knit",
+      "name": "奶油针织",
+      "gender": "U",
+      "group": "居家",
+      "rarity": 1,
+      "dye": true
+    },
+    {
+      "id": "coord_coat",
+      "name": "暖冬大衣",
+      "gender": "U",
+      "group": "冬季",
+      "rarity": 2,
+      "dye": true
+    }
+  ],
+  "face_joint_count": 14,
+  "blend_shape_count": 34,
+  "wardrobe_slot_count": 14,
+  "face_slider_count": 46,
+  "body_slider_count": 8,
+  "makeup_part_count": 5
+}

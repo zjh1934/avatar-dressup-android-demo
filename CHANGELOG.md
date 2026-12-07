@@ -1,5 +1,42 @@
 # 变更记录
 
+## [0.7.0] - 2026-12-07 · 直接接入 5 个开源项目内核
+
+### 背景
+用户重新翻了一轮 GitHub，给出 10 个仓库，要求「能用的东西直接拿过来用上」，不再接受只在清单里列。本轮把可读源码拉下来逐行读，把设计/代码真的合进工程。
+
+### 拉下来读过的源码（38 个文件，GitHub API contents）
+- `umasteeringgroup/UMA` (MIT)：NewDNASystem.md、DNACreationGuide.md、BlendshapeTransfer.md、DynamicCharacterAvatar.md、SlotDataAsset.md、OverlayDataAsset.md、WardrobeRecipeEditor.md、DNA.cs、DNAEvaluator.cs
+- `FriendFactory/frever-open-unity-client` (MIT)：DNASlidersGroupingSettings.cs、UMACharacterEditor.cs、AvatarHelper.cs、WardrobeItem.cs、WardrobeCategoryData.cs、ClothesCabinet.cs
+- `TienQuangPP/angelica-wardrobe` (代码 MIT)：face_morph.py、body_shape.py、build_sets.py、build_wardrobe.py、skinning.py、FORMATS.md
+- `huailiang/knead_proj` (MIT)：FaceMakeupShader.shader、BonesControl.cs、TextureToRT.cs
+- `xieliujian/UnityDemo_Avatar2`：Main.cs、Character.cs、FaceDecal.cs、Face.shader、README.md
+- `MetaXR/TomeAJerry`：CameraFollow.cs、MaoController.cs；`Pritom11556/GWP`：thermal_rules.json；`136512892/AvatarClothes`：Example.cs、AvatarOutlookDataConfig.cs
+
+### 新增：统一角色规范 `assets/config/avatar_schema.json`（v3）
+`tools/build_avatar_schema.py` 合成 46 项捏脸滑条（17 组 morph + 29 项脸部骨骼，沿用 angelica 的命名与 `s = 1+(v-128)/128*factor`）、8 组体型骨骼、5 部位妆容、14 个 Frever 分类槽位、4 档画质 + 温控规则、8 套套装目录。Godot 与 Unity 读同一份 JSON。
+
+### 新增：14 根脸部骨骼，人体 GLB 从 23 → 37 骨骼
+`build_human_glb.py` 按头部实测空间坐标新增 forehead / brow_l/r / eye_l/r / nose_bridge / nose_tip / cheek_l/r / jaw / mouth / chin / ear_l/r，把 3,988 个面部正面顶点权重改派给它们（knead_proj 的「捏脸骨骼与动画骨骼分离」原则）。34 个 morph 与 23 根身体骨骼动画完全保留。
+
+### 新增：五部位妆容 RT 合成
+`build_makeup.py` 画眉妆/眼影/瞳色/唇齿/面纹 5 张 RGBA；`main.gd::_apply_makeup()` 在 CPU 复刻 knead_proj `FaceMakeupShader.shader` 的 RGB→HSV、色相 ×(0.5+h)、饱和度 × 浓淡、`LayerLinearLight = saturate(B+2A-1)`。
+
+### 新增：衣服跟着体型变
+`main.gd::_warp_atlas_by_body()` 按 8 组体型系数对 atlas 的躯干/腿/手臂 v 带做水平重采样，CPU 版复刻 UMA 的 BlendshapeTransfer。拖体型滑条时衣服同步变形，不再穿帮。
+
+### 新增：14 槽 + 画质分档
+`cards.json` / `build_cards.py` / `build_atlas.py` / UI 全链路从 10 槽升到 14 槽（Frever 服装包分类）；4 档画质（GWP 温控 + waifu-world 四档）写入 schema，`main.gd::_apply_quality()` 控制 FPS 上限 / 阴影 / 雾。
+
+### 新增：Unity 侧可直接用的 5 个文件
+`FaceMakeup_URP.shader`（knead_proj 改 URP HLSL）、`FaceDecal.cs`（UnityDemo_Avatar2 的 TransformUV 矩阵）、`AvatarPartSwap.cs`（ChangePart 共享骨架）、`AvatarSchema.cs`（读同一份规范）、`QualityTiers.cs`（四档 + 自动降档）。C# 未在 Unity 内编译验证（沙盒无 Unity）。
+
+### CI 实证（全绿）
+`[SCHEMA] v3 face=46 body=8 makeup=5 slots=14 tiers=4` · `[SMOKE] bones=37 morphs=34 cards=8` · `[BONE]` · `[BODY]` · `[MAKEUP]` · `[ATLAS] compose ok ... slots=14` · APK 内 `config: 7` · `APK 结构校验: OK`。
+
+### 边界
+写实角色模型/贴图仍带版权，开源圈只放系统与骨架——本轮把系统层补齐了，但**写实高模、布料物理、扫描级城市资产仍需自有或授权**。`unity/` C# 未编译验证；CI 只证明引擎启动跑帧与数据链路，真机帧率仍待实测。
+
 ## [0.6.0] - 2026-12-05 · 删除方块人：贴身写实服装 + 写实城市贴图
 
 ### 修复（用户截图：「这不还是我的世界吗」）

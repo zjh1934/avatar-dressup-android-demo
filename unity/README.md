@@ -59,7 +59,7 @@ unity/
 | 性能 | 三档画质、Adaptive Performance 应对热降频、LOD、真机 Profiler |
 
 
-## v0.6.0：贴身写实服装（与验证壳同构）
+## v0.7.0：贴身写实服装（与验证壳同构）
 
 用户截图里那个「红色方盒子」是把上衣做成 `BoxMesh` 扣在人体外面造成的。正式工程同样不能用几何体假装衣服：
 
@@ -68,6 +68,25 @@ unity/
 - `CardWardrobeUIController` 已改为调用这个接口
 - 接入的写实角色必须按 `tools/build_human_glb.py` 的圆柱 UV 约定展开（`u = 0.5 + atan2(z,x)/2π`，`v = 1 - y/1.75`），否则衣服会贴歪；MetaHuman / CC5 导出时需在 DCC 里重展这套 UV 或改用分区材质
 - 正式版应把 atlas 升级成独立 PBR 服装网格（共享骨架 SkinnedMeshRenderer）+ 布料物理，贴图只作为降级档
+
+
+## v0.7.0：直接接入 5 个开源项目的内核（不是再列一遍清单）
+
+本轮把用户给的 10 个仓库里的**可读源码**真的搬进了工程，Godot 验证壳已由 CI 跑通：
+
+| 新增文件 | 来源 | 搬了什么 |
+|---|---|---|
+| `Assets/Shaders/FaceMakeup_URP.shader` | huailiang/knead_proj `FaceMakeupShader.shader` (MIT) | 五部位妆容 / RGB↔HSV / Rot2d / LayerLinearLight，Built-in CG → URP HLSL |
+| `Assets/Scripts/FaceDecal.cs` | xieliujian/UnityDemo_Avatar2 `FaceDecal.cs` / `Face.shader` | `TransformUV(rotation, translate, scale)` 贴花 UV 矩阵 + 五部位参数下发 |
+| `Assets/Scripts/AvatarPartSwap.cs` | xieliujian/UnityDemo_Avatar2 `Character.ChangePart` | 14 部位共享骨架、动态 bones/rootBone/localBounds、多材质、ClearPart |
+| `Assets/Scripts/AvatarSchema.cs` | UMA / Frever / angelica-wardrobe 数据模型 | 读 `avatar_schema.json`：46 滑条 / 14 槽 / 5 妆容 / 8 体型 / 4 画质 / 8 套装 |
+| `Assets/Scripts/QualityTiers.cs` | Pritom11556/GWP `thermal_rules.json` + waifu-world | 四档画质持久化 + 低帧率持续 8 分钟自动降档 / 5 分钟恢复 |
+| `StreamingAssets/Config/` | 与 Godot 同一份 | `avatar_schema.json` + 5 张妆容贴图 |
+| `StreamingAssets/Atlases/` | 与 Godot 同一份 | 8 张贴身写实服装 atlas |
+
+Godot 侧同步：`tools/build_avatar_schema.py` / `build_makeup.py` / `build_human_glb.py`（新增 14 根脸部骨骼，37 骨骼总）/ `build_atlas.py`（14 槽）/ `scripts/main.gd`（骨骼捏脸、妆容 HSB、体型驱动衣服形变）。
+
+**下一步**：把 `AvatarPartSwap` 整体换成 UMA 3 的 `DynamicCharacterAvatar.SetWearableItem`（自带网格合并、贴图合批、BlendshapeTransfer、LOD、Addressables）；把 MakeHuman 参数化网格换成自有 MetaHuman / CC5 写实高模。**GitHub 不会送写实角色资产**，这一点资料里已经点明。
 
 ## 诚实的边界
 

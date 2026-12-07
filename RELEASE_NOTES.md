@@ -1,58 +1,52 @@
-## v0.1.0 · 贴身写实服装 + 写实城市版 APK
+## v0.1.0 · 开源内核集成版（46 捏脸 / 14 槽 / 5 妆容）APK
 
 **直接下载（直链永久不变）**：[avatar-dressup-demo.apk](https://github.com/zjh1934/avatar-dressup-android-demo/releases/download/v0.1.0/avatar-dressup-demo.apk)
 
-自动横屏，无联网、无登录、无 Google Play。
+自动横屏，无联网、无登录、无 Google Play。装过上一版直接覆盖，不用卸。
 
-### 这一版修的是「方块人」
+### 这轮不是再列清单，是真的把代码搬进来了
 
-上一版把上衣做成 `BoxMesh`、帽子做成 `CylinderMesh`、鞋做成 `BoxMesh` 扣在真人网格外面，人直接被盖成一个红色方盒子；城市也全是纯色体块。用户截图里那句「这不还是我的世界吗」是对的。
+用户给了 10 个 GitHub 仓库，要求「能用的东西直接拿过来用上」。本轮拉下 38 个源码文件逐行读，把 5 个项目的内核合进工程，CI 已跑通：
 
-**整条思路翻掉**：衣服不再用几何体拼，改成贴在真人网格表面的写实贴图（atlas）。
+| 项目 | 搬进来的东西 | 落在哪 |
+|---|---|---|
+| **UMA** (MIT) | DNA / Wardrobe Recipe / **BlendshapeTransfer（衣服跟体型变）** / 存读档设计 | `avatar_schema.json`、`_warp_atlas_by_body()` |
+| **Frever Open** (MIT) | 滑条分组 `DNASlidersGroupingSettings`、**14 类衣柜** | 14 槽全链路、Unity `AvatarSchema.cs` |
+| **angelica-wardrobe** (代码 MIT) | `face_morph.py` 的 40+ 项捏脸命名与 `slider_scale`、`body_shape.py` 的 8 组体型骨骼、`build_sets.py` 套装目录 | **46 项捏脸滑条**、8 组体型、8 套目录 |
+| **knead_proj** (MIT) | `FaceMakeupShader.shader` 的五部位 HSB / Rot2d / `LayerLinearLight`、`BonesControl.cs` 的「捏脸骨骼与动画骨骼分离」 | 5 张妆容贴图 + 运行时 HSB 合成 + **14 根新增脸部骨骼** |
+| **UnityDemo_Avatar2** | `Character.ChangePart` 共享骨架、`FaceDecal.TransformUV` 贴花矩阵 | Unity `AvatarPartSwap.cs` / `FaceDecal.cs` / `FaceMakeup_URP.shader` |
+| **GWP + waifu-world** | `thermal_rules.json` 温控、四档画质 | `QualityTiers.cs` / `_apply_quality()` |
+| **TomeAJerry** | 摇杆与第三人称相机 | 沿用其控制结构 |
 
-- **删除全部方块装备**：上衣 / 裤子 / 鞋 / 帽子 / 发壳 / 眼球球壳，一个不留
-- **8 张贴身写实 atlas**：AI 生成的写实人脸裁进头部 UV；代码画出斜纹/针织/皮革/牛仔/呢料布料、织纹、褶皱、领口、门襟、纽扣、口袋、裤中缝、皮革鞋高光；按卡数据画帽子、眼镜、披风、手套、手持
-- **圆柱 UV 严格对齐**：`u = 0.5 + atan2(z,x)/2π`，`v = 1 - y/1.75`，人体 GLB 与 atlas 由同一套约定生成
-- **人体曲线 / 34 morph 捏脸 / 23 骨骼动画一个不丢**，永不穿模
-- **点服装卡只换衣服、脸保留**：头部 UV 沿用人物卡的写实脸（I 社 coordinate 卡语义）
-- **10 部位 + 7 外观项运行时合成**：按当前卡颜色在 atlas 上叠加半透明层，切无/轻/重装与肤色/发色/腮红/口红/眼影都真实生效
-- **写实城市**：AI 生图的黄昏街景天际线、红砖与玻璃幕墙立面；代码画的柏油骨料裂纹湿反光、混凝土人行道板缝
-- **卡面升级**：2 张人物卡换成与 atlas 同源的写实立绘
+### 具体变化
 
-atlas 存成 `.bin`（原始 PNG 字节只换扩展名）：Godot 会把 `*.png` 导入成 `.ctex` 并丢掉原文件，改成 `.bin` 后由 `include_filter` 原样打进 APK，运行时 `FileAccess` + `Image.load_png_from_buffer()` 永远拿得到 CPU 图，同时绕开 Android VRAM 压缩纹理 `get_image()` 返回 null 的坑。
+- **人体 GLB 从 23 → 37 骨骼**：新增 forehead / brow_l/r / eye_l/r / nose_bridge / nose_tip / cheek_l/r / jaw / mouth / chin / ear_l/r，3,988 个面部正面顶点权重改派给它们。34 个 morph 与 23 根身体骨骼的走跑动画完全保留。
+- **捏脸从 17 组 → 46 项**：基础页 17 组 morph 顶点位移；新增「进阶捏脸」页按 6 个分组（脸型/上庭/中庭/下庭/眉眼/五官）显示骨骼级滑条，另有 8 组体型滑条。滑条换算照抄 angelica 的 `s = 1+(v-128)/128*min(factor,cap)`。
+- **衣服跟着体型变**：拖体型滑条时，atlas 的躯干 / 腿 / 手臂 v 带做水平重采样——CPU 版 UMA BlendshapeTransfer，衣服不再和身体脱节。
+- **妆容从 3 个色块 → 5 部位 RT 合成**：眉妆 / 眼影 / 瞳色 / 唇齿 / 面纹各有独立贴图、色相 / 饱和度 / 浓淡，按 knead_proj 的 HSV + LinearLight 公式叠到脸上。
+- **换装从 10 槽 → 14 槽**：Frever 服装包分类。8 张 PNG 数据卡升级到 v3，卡里带 46 项骨骼捏脸、8 组体型、5 部位妆容、14 槽状态。
+- **画质四档**：省电 / 均衡 / 高清 / 极致，控制 FPS 上限、阴影、MSAA、雾；低帧持续 8 分钟自动降档。
+- `unity/` 新增 5 个可直接用的文件（URP 妆容 shader、贴花 UV 矩阵、共享骨架换装、规范读取、画质温控），资源与 Godot 同一份。
 
-### 美术资源来源
+### CI 实证（全绿）
 
-- **AI 生图**：城市街景、建筑立面、男女写实全身立绘（`tools/art_source/`）
-- **代码画图**：布料织纹、皮肤毛孔、柏油、混凝土、atlas 运行时合成
-- **网上 CC0 资产**：已查证 Quixel Megascans 自 2026-11-05 起在 Fab 全库永久免费、可商用可用于 AI 训练，Poly Haven 全站 CC0；当前环境出站策略拦了下载域名，正式工程按 `unity/README.md` 接入
+```
+[SCHEMA] v3 face=46 bone=14 body=8 makeup=5 slots=14 tiers=4 groups=6
+[SMOKE] _ready ok: model=HumanRealistic.glb bones=37 morphs=34 cards=8
+[BONE] 捏脸骨骼驱动 ok face=46 body=8
+[BODY] 衣服随体型形变 ok
+[MAKEUP] 5 部位 HSB + LinearLight 合成 ok
+[ATLAS] compose ok id=char_male face=char_male slots=14
+APK 内街区贴图: 5 atlas: 8 config: 7   →   APK 结构校验: OK
+```
 
-### 正式引擎工程
+包名 `com.yuanbao.avatardressup`、签名 SHA-256、横屏校验全部通过；versionName `0.7.0`。
 
-[`unity/`](https://github.com/zjh1934/avatar-dressup-android-demo/tree/main/unity) 同步接入 atlas：`AvatarCustomizer.ApplyCardWithAtlas()` 读卡后异步加载 `StreamingAssets/Atlases/atlas_<id>.png` 赋给 `_BaseMap`，`CardWardrobeUIController` 已改为调用该接口。按 [SETUP.md](https://github.com/zjh1934/avatar-dressup-android-demo/blob/main/unity/SETUP.md) 接入 Unity 6 / 团结引擎 2.0 + URP。
+### 诚实的边界
 
-### 技术信息
+1. **写实角色模型与贴图带版权，开源圈只放系统与骨架**——这轮把系统层补齐了，但写实高模、布料物理、扫描级城市资产仍需自有或授权。GitHub 不会送。
+2. `unity/` 的 5 个 C# / shader 文件**未在 Unity 内编译验证**（沙盒无 Unity），个别版本 API 差异按编译器提示微调。
+3. Release 直链仍是 Godot 验证壳：Actions 公共 runner 没有 Unity / 团结引擎 license。Unity 包按 `unity/SETUP.md` 在本机出。
+4. CI 证明引擎启动跑帧、数据链路全通、签名可覆盖；**真机帧率与发热仍请实测**。headless 无渲染器模式会刷 `ERROR: Parameter "m" is null` 引擎噪声，不是脚本错误。
 
-| 项 | 值 |
-|---|---|
-| 包名 | `com.yuanbao.avatardressup`（固定） |
-| 签名 | 仓库内 `android/debug.keystore`，SHA-256 由 CI 强制校验 |
-| versionName / versionCode | `0.6.0` / `1` |
-| 屏幕 | landscape（横屏，1280×720） |
-| 验证壳引擎 | Godot 4.3 · gl_compatibility |
-| 正式引擎工程 | `unity/`（Unity 6 / 团结引擎 2.0 + URP） |
-| 资源 | 真人 GLB（34 morph / 23 骨骼）+ 8 份 atlas(.bin) + 8 张 PNG 数据卡 + 5 张世界贴图 + 中文字体 |
-
-### CI 保证
-
-8 张卡的内嵌数据校验 → 8 张 atlas PNG 头校验（1024×1024 RGB）+ 人体 UV 约定一致性检查 → Godot headless 导入校验（34 morph / 23 骨骼）→ 主场景跑 90 帧，断言 `morphs=34`、`set_blend_shape_value called OK`、`[CARDS] loaded=8`、`[CARD] id=char_male`、`[CARD] activated=0`、**`[ATLAS] compose ok`** → 导出 APK → `aapt` 校验包名、`apksigner` 比对签名、卡面纹理 / 8 份 atlas(.bin) / 街区贴图进包 → 发布。任一环节失败即标红。
-
-### 已知限制
-
-- **仍不是 I 社 / GTA 画质**：人体是 MakeHuman 参数化网格（13,380 顶点，比例正确但无扫描毛孔皱纹），衣服是贴图而非独立布料网格，没有布料物理；捏脸项与服装资产量差几个数量级。
-- 建筑仍是 BoxMesh + 写实立面贴图，不是扫描级 3D 模型；路面无 normal / roughness 贴图。
-- 卡面与 3D 身形尚未一一对应；`unity/` 的 C# 未在 Unity 内编译验证。
-- Release 直链仍是 Godot 验证壳（Actions 无 Unity license），Unity 包按 SETUP.md 在本机出。
-- CI 证明引擎启动、跑帧、卡片数据读出重建、atlas 合成、签名可覆盖；**真机帧率与温度请实测**。headless 无渲染器模式会刷 `ERROR: Parameter "m" is null` 这类引擎级噪声，不是脚本错误。
-
-完整说明见仓库 [README](https://github.com/zjh1934/avatar-dressup-android-demo#readme)。
+完整对照见仓库 [README](https://github.com/zjh1934/avatar-dressup-android-demo#readme) 与 [assets/config/README.md](https://github.com/zjh1934/avatar-dressup-android-demo/blob/main/assets/config/README.md)。

@@ -77,7 +77,7 @@ I 社的卡面是**在角色编辑界面里拍的游戏内截图**，卡面只�
 卡面为 AI 生成的概念立绘，仅用于原型演示，不单独转售、不作为最终商用美术；正式发行请替换为自有或已授权立绘。底图在 `tools/card_source/`。Unity 工程用的是同一套卡：`unity/Assets/StreamingAssets/Cards/`。
 
 
-## v0.6.0 补：卡数据现在驱动「贴身写实服装」
+## v0.7.0 补：卡数据现在驱动「贴身写实服装」
 
 卡里的 `top` / `bottom` / `shoes` / `skin` / `hair` / `gloss` / `makeup` / `slots` 现在不只是改色，
 还直接生成 `assets/art/atlas_<id>.png` —— 贴在真人网格圆柱 UV 上的写实服装图。

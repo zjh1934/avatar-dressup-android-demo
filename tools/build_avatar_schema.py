@@ -184,7 +184,7 @@ schema = {
     "quality_tiers": TIERS,
     "thermal": THERMAL,
     "set_catalog": SETS,
-    "face_joint_count": 13,
+    "face_joint_count": 14,
     "blend_shape_count": 34,
     "wardrobe_slot_count": len(SLOTS),
     "face_slider_count": len(face),

@@ -2,13 +2,38 @@
 
 [![构建 APK 并发布 Release](https://github.com/zjh1934/avatar-dressup-android-demo/actions/workflows/build-apk.yml/badge.svg)](https://github.com/zjh1934/avatar-dressup-android-demo/actions/workflows/build-apk.yml)
 ![真人](https://img.shields.io/badge/写实真人-34%20morphs-478CBF)
-![衣服](https://img.shields.io/badge/贴身写实服装-8%20张%20atlas-orange)
-![数据卡](https://img.shields.io/badge/PNG%20内嵌角色数据-8%20张-blue)
+![衣服](https://img.shields.io/badge/14%20槽%20%2F%20衣服跟体型变-orange)
+![数据卡](https://img.shields.io/badge/PNG%20内嵌角色数据-v3%20%2F%208%20张-blue)
 ![世界](https://img.shields.io/badge/写实城市贴图-生图%2B代码画-green)
 
 **上一版那个红色方盒子必须认：我把上衣做成 `BoxMesh`、帽子做成 `CylinderMesh`、鞋做成 `BoxMesh` 扣在真人网格外面，人直接被盖成一个方块，加上城市全是纯色体块 —— 那确实是「我的世界」，不是换装游戏。**
 
 这一版把整条思路翻掉：**衣服不再用几何体拼，改成贴在真人网格表面的写实贴图（atlas）**，人体曲线、34 个 morph 顶点捏脸、23 骨骼蒙皮动画一个不丢，方块全部删除。世界也换成生图 + 代码画的写实街景、砖墙玻璃幕墙、柏油路面。
+
+## v0.7.0：直接接入 5 个开源项目的内核
+
+> 前几版被你说「这不还是我的世界吗」「太简陋」。这轮不再列清单，把 10 个仓库里的可读源码拉下来逐行读（38 个文件），把能用的合进工程，CI 跑通。
+
+| 来源 | 搬了什么 | 落地 |
+|---|---|---|
+| **UMA** (MIT) | DNA / Wardrobe Recipe / **BlendshapeTransfer** | `avatar_schema.json`、`_warp_atlas_by_body()` —— 拖体型滑条，衣服同步变形 |
+| **Frever Open** (MIT) | 滑条分组、**14 类衣柜** | 14 槽全链路（cards.json / atlas / UI / Unity） |
+| **angelica-wardrobe** (代码 MIT) | `face_morph.py` 40+ 项捏脸命名与 `slider_scale`、`body_shape.py` 8 组体型骨骼 | **46 项捏脸滑条**、8 组体型、8 套目录 |
+| **knead_proj** (MIT) | `FaceMakeupShader.shader` 五部位 HSB / `LayerLinearLight`、`BonesControl.cs` | 5 张妆容贴图 + 运行时 HSB 合成 + **14 根新增脸部骨骼** |
+| **UnityDemo_Avatar2** | `Character.ChangePart` 共享骨架、`FaceDecal.TransformUV` | Unity `AvatarPartSwap.cs` / `FaceDecal.cs` / `FaceMakeup_URP.shader` |
+| **GWP + waifu-world** | `thermal_rules.json` 温控、四档画质 | `QualityTiers.cs` / `_apply_quality()` |
+| **TomeAJerry** | 摇杆与第三人称相机 | 沿用控制结构 |
+
+**人体 GLB 从 23 → 37 骨骼**：新增 forehead / brow_l/r / eye_l/r / nose_bridge / nose_tip / cheek_l/r / jaw / mouth / chin / ear_l/r，3,988 个面部正面顶点权重改派给它们。34 个 morph 与身体走跑动画完全保留。捏脸面板分「基础」17 组 morph 与「进阶」46 项骨骼级（6 个分组）。
+
+**妆容从 3 个色块 → 5 部位 RT 合成**：眉妆 / 眼影 / 瞳色 / 唇齿 / 面纹各有贴图与色相/饱和度/浓淡，按 knead_proj 的 HSV + LinearLight 公式叠到脸部 UV。
+
+**统一规范** `assets/config/avatar_schema.json`（v3）：46 滑条 / 8 体型 / 5 妆容 / 14 槽 / 4 画质 / 8 套装，Godot 与 Unity 读同一份。详见 [assets/config/README.md](assets/config/README.md)。
+
+**CI 实证**：`[SCHEMA] v3 face=46 bone=14 body=8 makeup=5 slots=14` · `[SMOKE] bones=37 morphs=34 cards=8` · `[BONE]` · `[BODY]` · `[MAKEUP]` · `[ATLAS] compose ok slots=14` · `APK 内 config: 7` · `APK 结构校验: OK`。
+
+`unity/` 新增 5 个可直接用的文件，见 [unity/README.md](unity/README.md)。**写实角色模型/贴图带版权，开源圈只放系统与骨架**——系统层这轮补齐了，写实高模、布料物理、扫描级城市资产仍需自有或授权。
+
 
 ## 直接下载安装
 
@@ -142,8 +167,9 @@ CI 每次都做：
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | M1++++ | PNG 内嵌数据卡、读卡重建、17 组捏脸 + 7 外观项、10 部位换装 | ✅ |
-| **M1+++++** | **删除方块装备；贴身写实 atlas；写实城市贴图；生图与代码画图管线** | ✅ 本仓库 |
-| M2 | MetaHuman / CC5 高模按卡一一对应、上百项捏脸、独立共享骨架服装网格、妆容贴图、布料物理、Fab Megascans 扫描街区、三档画质 / ASTC / LOD / 分包 | ⬜ |
+| **M1+++++** | 删除方块装备；贴身写实 atlas；写实城市贴图 | ✅ |
+| **M1++++++** | **接入 UMA/Frever/angelica/knead_proj/FaceDecal 内核：37 骨骼、46 捏脸、14 槽、5 妆容、体型驱动衣服、四档画质** | ✅ 本仓库 |
+| M2 | 把 `AvatarPartSwap` 换成 UMA 3 `DynamicCharacterAvatar`（网格合并 / 贴图合批 / LOD / Addressables）；MetaHuman / CC5 高模按卡一一对应、布料物理、Megascans 扫描街区、ASTC | ⬜ |
 | M3 | 软著 / APP 备案 / 隐私合规 / TapTap / Google Play API 36 + AAB | ⬜ |
 | M4 | 版号与商业化 | ⬜ |
 
