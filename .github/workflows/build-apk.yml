@@ -283,6 +283,28 @@ jobs:
           CERT_HEX=$("$BT/apksigner" verify --print-certs "$APK" 2>/dev/null \
             | sed -n 's/.*SHA-256 digest: *\([0-9a-fA-F:]*\).*/\1/p' | head -1 \
             | tr -d ':' | tr 'A-F' 'a-f')
+
+          # 竖屏实证：直接读 APK 里二进制 AndroidManifest.xml 的 screenOrientation，
+          # 不只信 export_presets.cfg 的配置值，防止以后方向漂移。
+          "$BT/aapt" dump xmltree "$APK" AndroidManifest.xml > manifest.txt 2>/dev/null || true
+          python3 - <<'PY' > manifest_orientation.log 2>&1
+          import re
+          t = open('manifest.txt', errors='replace').read()
+          lines = [l.strip() for l in t.splitlines() if 'screenOrientation' in l]
+          print('  Manifest screenOrientation 行:', lines[:4])
+          if not lines:
+              print('  [诊断] 所有 orientation 相关行:',
+                    [l.strip() for l in t.splitlines() if 'orientation' in l.lower()][:20])
+          assert lines, 'APK Manifest 里读不到 screenOrientation'
+          joined = ' '.join(lines).lower()
+          # Godot 可能写字符串 "portrait"，也可能写枚举整数 1 / 0x1
+          ok = ('portrait' in joined or re.search(r'=\s*"?1"?\b', joined) or '0x1' in joined)
+          print('  竖屏判定:', 'OK' if ok else 'FAIL')
+          assert ok, 'APK Manifest 的 screenOrientation 不是竖屏'
+          PY
+          PRC=$?
+          cat manifest_orientation.log
+          [ "$PRC" -eq 0 ] || FAIL=1
           KS_HEX=$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASS" 2>/dev/null \
             | sed -n 's/.*SHA256: *\([0-9A-F:]*\).*/\1/p' | head -1 \
             | tr -d ':' | tr 'A-F' 'a-f')
@@ -351,7 +373,7 @@ jobs:
             echo "|---|---|"
             echo "| 包名 | \`$ACTUAL_PKG\` （固定） |"
             echo "| 签名 SHA-256 | \`$CERT_HEX\` （与仓库 keystore 一致，可直接覆盖安装） |"
-            echo "| 竖屏 9:16 | \`screen/orientation=1\` + \`viewport 720x1280\` |"
+            echo "| 竖屏 9:16 | \`screen/orientation=1\` + \`viewport 720x1280\` + APK Manifest 实测 |"
             echo "| 引擎 | Godot ${GODOT_VERSION} |"
             echo "| APK | $(stat -c%s "$APK") 字节 |"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -373,7 +395,7 @@ jobs:
           python3 - <<'PY'
           import json, os, urllib.request
           parts = []
-          for p in ('import.log', 'runtime.log', 'export.log', 'verify.log'):
+          for p in ('import.log', 'runtime.log', 'export.log', 'verify.log', 'manifest_orientation.log'):
               if not os.path.exists(p):
                   continue
               t = open(p, encoding='utf-8', errors='replace').read()
