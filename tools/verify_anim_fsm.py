@@ -134,9 +134,10 @@ def main():
     st = fn("_self_test_anim_fsm")
     ck("运行时自检覆盖滞回/单次回归/UI 让位",
        "WALK" in st and "ANIM_ONESHOT" in st and "_ui_blocks_input" in st
-       and "切换先 stop 再 play" in st)
+       and "切换先 stop 再 play" in st and "跳完回 Walk" in st and "跳完舞回 Run" in st)
     ci = open(os.path.join(ROOT, ".github/workflows/build-apk.yml"), encoding="utf-8").read()
     ck("CI 接入了本校验脚本", "python3 tools/verify_anim_fsm.py" in ci)
+    ck("CI 断言按摇杆回归 Walk/Run", "resume=(Walk|Run)" in ci)
     ck("CI 断言运行时状态机日志", "[ANIM-FSM-TEST]" in ci or "\\[ANIM-FSM-TEST\\]" in ci)
 
     # ---------- 6. 用真实阈值复现 _loco_state 的滞回，跑切换表

@@ -730,6 +730,17 @@ func _self_test_anim_fsm() -> void:
 		_anim_finish_oneshot()
 		rules.append([nm + " 结束回基础", not _anim_oneshot and _anim_state == _clip_of(_loco_state())])
 
+	# 「对应基础状态」实证：单次状态结束时摇杆还推着，要回 Walk/Run 而不是无脑 Idle
+	_move = Vector2(0.35, 0.0); _anim_loco = ST_WALK
+	_anim_request_oneshot("Jump")
+	_anim_finish_oneshot()
+	rules.append(["摇杆 0.35 跳完回 Walk", _anim_state == "Walk" and not _anim_oneshot])
+	_move = Vector2(0.90, 0.0); _anim_loco = ST_RUN
+	_anim_request_oneshot("Dance_Simple")
+	_anim_finish_oneshot()
+	rules.append(["摇杆 0.90 跳完舞回 Run", _anim_state == "Run" and not _anim_oneshot])
+	_move = Vector2.ZERO; _anim_loco = ST_IDLE
+
 	# 状态切换必须 stop 先于 play：每次切换恰好一次 stop
 	rules.append(["切换先 stop 再 play", _anim_stops - s0 == _anim_switches - c0])
 
@@ -1457,8 +1468,8 @@ func _build_ui() -> void:
 	var ps: bool = _is_portrait_screen()
 
 	# 顶部 HUD：竖屏只有 720 宽，文案必须短，不能像横屏那样铺一整行
-	_hud_meta = _label("写实真人 · 跑跳跳舞 · 捏脸换装 · v1.1.0" if ps
-		else "写实真人 · 可跑跳跳舞 · 捏脸/肤色/贴身换装 · com.yuanbao.avatardressup · v1.1.0 · 固定签名",
+	_hud_meta = _label("写实真人 · 跑跳跳舞 · 捏脸换装 · v1.2.0" if ps
+		else "写实真人 · 可跑跳跳舞 · 捏脸/肤色/贴身换装 · com.yuanbao.avatardressup · v1.2.0 · 固定签名",
 		11 if ps else 12, Color8(180, 205, 220))
 	_hud_meta.position = Vector2(16, 8)
 	base.add_child(_hud_meta)
@@ -1985,8 +1996,8 @@ func _relayout() -> void:
 		_status.size = Vector2(_vw - 32, 26)
 		_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if _is_portrait_screen() else TextServer.AUTOWRAP_OFF
 	if _hud_meta != null:
-		_hud_meta.text = "写实真人 · 跑跳跳舞 · 捏脸换装 · v1.1.0" if _is_portrait_screen() \
-			else "写实真人 · 可跑跳跳舞 · 捏脸/肤色/贴身换装 · v1.1.0"
+		_hud_meta.text = "写实真人 · 跑跳跳舞 · 捏脸换装 · v1.2.0" if _is_portrait_screen() \
+			else "写实真人 · 可跑跳跳舞 · 捏脸/肤色/贴身换装 · v1.2.0"
 	if _panel != null:
 		_panel.position = panel_rect.position
 		_panel.size = panel_rect.size

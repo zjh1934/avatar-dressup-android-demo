@@ -2,7 +2,7 @@
 
 **直接下载（直链永久不变）**：[avatar-dressup-demo.apk](https://github.com/zjh1934/avatar-dressup-android-demo/releases/download/v0.1.0/avatar-dressup-demo.apk)
 
-装过上一版直接覆盖，不用卸。versionName `1.1.0`。
+装过上一版直接覆盖，不用卸。versionName `1.2.0`。
 
 ### 这次：横版 → 竖版
 

@@ -266,6 +266,10 @@ jobs:
             echo "::error::单次状态没有演示结束回归基础状态"
             exit 1
           fi
+          if ! grep -qE '\[ANIM-FSM\] finished=.*-> resume=(Walk|Run)' runtime.log; then
+            echo "::error::单次状态没有演示按摇杆回到走路/跑步（对应基础状态）"
+            exit 1
+          fi
           if ! grep -q 'passed=8' runtime.log; then
             echo "::error::换装自检未通过：8 张卡没有全部换上 atlas"
             exit 1
@@ -450,7 +454,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.1.0
-          name: v0.1.0 · 竖屏重排（9:16 单手操作 / 跑跳跳舞 / 捏脸换装）
+          name: v0.1.0 · 角色动画状态衔接（先停后播 / 摇杆切走跑 / 跳跃舞蹈回归）
           body_path: RELEASE_NOTES.md
           files: avatar-dressup-demo.apk
           draft: false

@@ -1,5 +1,18 @@
 # 变更记录
 
+## [1.2.0] - 2026-12-20 · 角色动画状态衔接
+
+只做待机 / 走路 / 跑步 / 跳跃 / 三段舞蹈的切换理顺；**不加新美术资源、不换人体模型**，`assets/` 零改动。详见 [docs/动画状态衔接说明.md](docs/动画状态衔接说明.md)。
+
+- **唯一播放入口 `_anim_enter`**：进入新状态 `_anim.stop()` 再 `_anim.play(clip, 0.18)`；同状态早退防每帧重播。删掉 `_process` 里两套重复的 `_anim.play` 分支和 `_manual_anim`/`_last_anim`
+- **摇杆速度切走跑**：`_move.length()` 归一化幅度驱动 `Idle/Walk/Run`，四阈值滞回 `WALK_ENTER=0.12 / WALK_EXIT=0.10 / RUN_ENTER=0.75 / RUN_EXIT=0.62`，防边界抖动反复 stop→play；`_boost` 作为强制跑步档，位移速度与动画档对齐
+- **跳跃 / 三段舞蹈回归基础**：导入时这 4 段改 `LOOP_NONE`（原来除 Jump 外全循环，舞蹈永远不结束）；`_tick_anim_state` 检测 `not is_playing()` 后按**实时摇杆**重算 `_clip_of(_loco_state())`，摇杆还推着就回 Walk/Run 而非无脑 Idle
+- **UI 按钮与触摸不冲突**：新增 `_ui_blocks_input` / `_clear_touch_indices`；`_input` 首判「已打开面板 + 四枚功能键 global rect」直接 return 且不设 handled 让 GUI 发 pressed，游戏侧消费才 `set_input_as_handled`；面板打开清未结束手势，drag 落 UI 区不更新摇杆/视角；所有 UI 回调只改状态变量不碰 `AnimationPlayer`
+- **`tools/verify_anim_fsm.py`**：正则抓真实常量/函数体做 39 条静态断言，并用真实阈值复现 13 条滞回切换表 + 单调性 + 3 组 resume
+- **运行时 `_self_test_anim_fsm`**：23 条断言（含摇杆 0.35 跳完回 Walk / 0.90 跳完舞回 Run），跑完复位 Idle
+- **CI**：接入静态校验 + 冒烟 4 条断言（自检全过 / 复位 / 有 finished / `resume=(Walk|Run)`）
+- versionName `1.2.0`；Release tag `v0.1.0` 直链不变
+
 ## [1.1.0] - 2026-12-07 · 竖屏重排（9:16 单手操作）
 
 用户要求把横版改成竖版，并指出「工程量很大」。确实是：横屏版所有 UI 都是 `1280×720` 写死的绝对像素，与相机取景、触摸命中互相咬合，共动 10 处。详见 [docs/竖屏改造说明.md](docs/竖屏改造说明.md)。
