@@ -154,6 +154,8 @@ jobs:
           python3 tools/verify_rig.py
           # 竖屏布局：矩形不重叠、卡片 2x4、相机取景上移
           python3 tools/verify_portrait.py
+          # 动画状态机：唯一播放入口 / 滞回切换表 / 单次回归 / UI 让位
+          python3 tools/verify_anim_fsm.py
           python3 - <<'PY'
           # 人体基座：GLB 里必须真的有 8 段动画 + 骨架 + 捏脸 morph
           import json, struct
@@ -241,12 +243,29 @@ jobs:
             echo "::error::肤色/皮肤纹理图层没装进 APK"
             exit 1
           fi
-          for tag in '\[LAYOUT\]' '\[SCHEMA\]' '\[BONE\]' '\[MAKEUP\]' '\[BODY\]' '\[OUTFIT-TEST\]' '\[ANIM\]' '\[SKIN\]'; do
+          for tag in '\[ANIM-FSM\]' '\[LAYOUT\]' '\[SCHEMA\]' '\[BONE\]' '\[MAKEUP\]' '\[BODY\]' '\[OUTFIT-TEST\]' '\[ANIM\]' '\[SKIN\]'; do
             if ! grep -q "$tag" runtime.log; then
               echo "::error::开源内核集成层没有跑起来: $tag"
               exit 1
             fi
           done
+          if ! grep -qE '\[ANIM-FSM-TEST\] rules=[1-9][0-9]* passed=' runtime.log; then
+            echo "::error::动画状态机运行时自检没有跑起来"
+            exit 1
+          fi
+          ANIM_RULES=$(grep -oE 'rules=[0-9]+ passed=[0-9]+' runtime.log | head -1)
+          ANIM_N=$(echo "$ANIM_RULES" | sed -n 's/rules=\([0-9]*\).*/\1/p')
+          ANIM_P=$(echo "$ANIM_RULES" | sed -n 's/.*passed=\([0-9]*\)/\1/p')
+          [ "$ANIM_N" = "$ANIM_P" ] || { echo "::error::动画状态机自检有失败规则: $ANIM_RULES"; exit 1; }
+          echo "  动画状态机自检: $ANIM_RULES 全部通过"
+          if ! grep -q '\[ANIM-FSM-TEST\] reset ->' runtime.log; then
+            echo "::error::自检后没有复位到基础状态（玩家初始画面会被污染）"
+            exit 1
+          fi
+          if ! grep -q '\[ANIM-FSM\] finished=' runtime.log; then
+            echo "::error::单次状态没有演示结束回归基础状态"
+            exit 1
+          fi
           if ! grep -q 'passed=8' runtime.log; then
             echo "::error::换装自检未通过：8 张卡没有全部换上 atlas"
             exit 1
@@ -255,8 +274,8 @@ jobs:
             echo "::error::Godot 退出码异常 RC=$RC"
             exit 1
           fi
-          grep -E '\[LAYOUT\]|\[SMOKE\]|\[HUMAN\]|\[CARDS\]|\[OUTFIT\]|\[OUTFIT-TEST\]|\[ATLAS\]|\[ANIM\]|\[SKIN\]|\[SCHEMA\]|\[BONE\]|\[MAKEUP\]|\[BODY\]' runtime.log
-          echo "冒烟测试通过：8 段动画 + 8 张卡换装 passed=8 + 37 骨骼 / 34 morph + 肤色 6 档 / 肤质 3 档"
+          grep -E '\[ANIM-FSM\]|\[ANIM-FSM-TEST\]|\[LAYOUT\]|\[SMOKE\]|\[HUMAN\]|\[CARDS\]|\[OUTFIT\]|\[OUTFIT-TEST\]|\[ATLAS\]|\[ANIM\]|\[SKIN\]|\[SCHEMA\]|\[BONE\]|\[MAKEUP\]|\[BODY\]' runtime.log
+          echo "冒烟测试通过：8 段动画 + 状态机自检 + 8 张卡换装 passed=8 + 37 骨骼 / 34 morph + 肤色 6 档 / 肤质 3 档"
 
       - name: 导出竖屏 debug APK
         run: |

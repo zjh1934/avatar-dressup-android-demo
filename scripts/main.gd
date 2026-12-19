@@ -23,6 +23,20 @@ const ANIM_CLIPS := ["Idle", "Walk", "Run", "Sprint", "Jump",
 	"Dance_Simple", "Dance_BodyRoll", "Dance_Charleston"]
 const ANIM_LABELS := ["待机", "走路", "跑步", "冲刺", "跳跃",
 	"舞蹈·简单", "舞蹈·身体波浪", "舞蹈·查尔斯顿"]
+
+# ---------------------------------------------------------------- 动画状态机（v1.2.0）
+# 基础状态三档由摇杆幅度驱动；一次性状态播完回「当前摇杆对应的基础状态」。
+const ST_IDLE := "IDLE"
+const ST_WALK := "WALK"
+const ST_RUN := "RUN"
+const ANIM_BASE := ["Idle", "Walk", "Run"]
+const ANIM_ONESHOT := ["Jump", "Dance_Simple", "Dance_BodyRoll", "Dance_Charleston"]
+const ANIM_BLEND := 0.18
+# 滞回：进/出阈值分开，摇杆在边界抖动时不会每帧 stop→play
+const WALK_ENTER := 0.12
+const WALK_EXIT := 0.10
+const RUN_ENTER := 0.75
+const RUN_EXIT := 0.62
 const SKIN_TONES := ["瓷白", "浅肤", "自然", "小麦", "深棕", "深黑"]
 const SKIN_DETAILS := ["光滑", "自然", "明显"]
 const SKIN_LAYER_PATH := "res://assets/art/skin_layers.bin"
@@ -63,8 +77,14 @@ var _joy_origin := Vector2(24.0, 556.0)
 var _joy_radius := 58.0
 var _knob: Panel
 var _boost := false
-var _last_anim := ""
-var _manual_anim := ""
+# 旧版散落的 _last_anim/_manual_anim 已由下面的单一状态变量取代。
+var _anim_state := ""        # 当前实际播放的 clip 名
+var _anim_loco := ST_IDLE    # 当前逻辑基础档
+var _anim_oneshot := false   # 是否处于 Jump / 舞蹈等单次状态
+var _anim_resume := "Idle"   # 一次性状态请求时记录的基础状态（结束时实时重算）
+var _anim_locked := false    # 面板手选基础动作后暂停自动切换
+var _anim_switches := 0      # 状态切换计数（自检用）
+var _anim_stops := 0         # stop 调用计数（自检用）
 var _skin_layers: Image
 var _skin_tone := 2
 var _skin_detail := 1
@@ -181,6 +201,7 @@ func _ready() -> void:
 	_apply_morphs()
 	_apply_look()
 	_self_test_outfit()
+	_self_test_anim_fsm()
 
 	print("[SMOKE] _ready ok: model=%s bones=%d anims=%d morphs=%d cards=%d" % [
 		_current_model_path.get_file(),
@@ -371,7 +392,6 @@ func _build_character(path: String) -> void:
 	_morph_count = 0
 	_parts.clear()
 	_part_mats.clear()
-	_last_anim = ""
 	if _root != null and is_instance_valid(_root):
 		_root.queue_free()
 
@@ -424,15 +444,20 @@ func _build_character(path: String) -> void:
 
 	if _anim != null:
 		var names := _anim.get_animation_list()
-		# glTF 导入的 clip 默认不循环；除 Jump 外全部线性循环，
-		# 走 / 跑 / 跳舞才能一直动而不是播一遍定住。
+		# 基础档循环；Jump 与三段舞蹈必须 LOOP_NONE，否则播完不会结束、
+		# 状态机永远等不到「回基础状态」的时机。
 		for an in names:
 			var clip: Animation = _anim.get_animation(an)
-			if clip != null and an != "Jump":
-				clip.loop_mode = Animation.LOOP_LINEAR
-		if names.size() > 0:
-			_anim.play("Idle" if _anim.has_animation("Idle") else names[0], 0.2)
-		print("[ANIM] clips=%d loop=on names=%s" % [names.size(), str(names)])
+			if clip != null:
+				clip.loop_mode = Animation.LOOP_NONE if ANIM_ONESHOT.has(an) else Animation.LOOP_LINEAR
+		_anim_state = ""
+		_anim_oneshot = false
+		_anim_locked = false
+		_anim_loco = ST_IDLE
+		_anim_resume = _clip_of(ST_IDLE)
+		_anim_enter(_clip_of(ST_IDLE), false)
+		print("[ANIM] clips=%d loop=base oneshot=%s names=%s" % [
+			names.size(), str(ANIM_ONESHOT), str(names)])
 
 	_build_attachments()
 	if _is_human:
@@ -505,7 +530,7 @@ func _build_fox() -> void:
 func _drive_rig(delta: float, moving: bool) -> void:
 	if _skeleton == null:
 		return
-	_skel_t += delta * (7.5 if _boost else 4.6)
+	_skel_t += delta * (7.5 if _anim_loco == ST_RUN else 4.6)
 	var amp := 0.52 if moving else 0.035
 	var sw := sin(_skel_t) * amp
 	var axis := Vector3(1, 0, 0)
@@ -543,6 +568,200 @@ func _pick_anim(want: String, fallback: String) -> String:
 		return fallback
 	var names := _anim.get_animation_list()
 	return names[0] if names.size() > 0 else ""
+
+
+# ---------------------------------------------------------------- 动画状态机
+# 唯一播放入口：任何状态变化都必须经过 _anim_enter，先 stop 旧动画再 play 新动画；
+# 面板按钮、动作键、触摸输入都只改状态变量，不直接碰 AnimationPlayer。
+
+func _clip_of(loco: String) -> String:
+	# 逻辑档 → 实际 clip（非真人模型的 clip 名不同，交给 _pick_anim 兜底）
+	if loco == ST_WALK:
+		return _pick_anim("Walk", "Idle")
+	if loco == ST_RUN:
+		return _pick_anim("Run", "Walk")
+	return _pick_anim("Idle", "Walk")
+
+
+func _loco_state() -> String:
+	# 摇杆 _move 是归一化幅度 0~1（见 _update_joy）。
+	# 滞回按「上一档」选阈值，边界抖动不会每帧 stop→play。
+	var mag: float = _move.length()
+	if _boost and mag > WALK_ENTER:
+		return ST_RUN
+	if _anim_loco == ST_RUN:
+		if mag >= RUN_EXIT and mag > WALK_EXIT:
+			return ST_RUN
+		if mag <= WALK_EXIT:
+			return ST_IDLE
+		return ST_WALK
+	if _anim_loco == ST_WALK:
+		if mag <= WALK_EXIT:
+			return ST_IDLE
+		if mag >= RUN_ENTER:
+			return ST_RUN
+		return ST_WALK
+	if mag >= RUN_ENTER:
+		return ST_RUN
+	if mag > WALK_ENTER:
+		return ST_WALK
+	return ST_IDLE
+
+
+func _anim_enter(clip: String, oneshot: bool) -> void:
+	if _anim == null or clip == "" or not _anim.has_animation(clip):
+		return
+	# 同状态且已在播放 → 不重播（否则循环动画每帧被重置到第一帧）
+	if clip == _anim_state and _anim.is_playing() and oneshot == _anim_oneshot:
+		return
+	# 硬规则：进入新状态先停旧动画，再播放新动画
+	_anim.stop()
+	_anim_stops += 1
+	# 单次状态必须取消循环，否则 animation_finished / is_playing 永远不结束
+	if oneshot:
+		var c: Animation = _anim.get_animation(clip)
+		if c != null:
+			c.loop_mode = Animation.LOOP_NONE
+	_anim_state = clip
+	_anim_oneshot = oneshot
+	_anim_switches += 1
+	_anim.play(clip, ANIM_BLEND)
+	print("[ANIM-FSM] enter=%s oneshot=%s loco=%s resume=%s" % [
+		clip, str(oneshot), _anim_loco, _anim_resume])
+	_refresh_status()
+
+
+func _anim_request_oneshot(clip: String) -> void:
+	if _anim == null or not ANIM_ONESHOT.has(clip):
+		return
+	if not _anim.has_animation(clip):
+		_show_toast("动画缺失：" + clip)
+		return
+	# 记下请求时刻的「对应基础状态」；结束时再按实时摇杆重算一次
+	_anim_resume = _clip_of(_loco_state())
+	_anim_locked = false
+	_anim_enter(clip, true)
+
+
+func _anim_finish_oneshot() -> void:
+	var finished := _anim_state
+	var want := _clip_of(_loco_state())   # 实时重算：摇杆还推着就回 Walk/Run 而非无脑 Idle
+	_anim_resume = want
+	_anim_oneshot = false
+	_anim_enter(want, false)
+	print("[ANIM-FSM] finished=%s -> resume=%s (按实时摇杆重算)" % [finished, want])
+
+
+func _anim_set_locked(clip: String) -> void:
+	# 面板手选基础动作：锁住自动切换，仍走同一个播放入口
+	_anim_oneshot = false
+	_anim_locked = true
+	_anim_enter(clip, false)
+
+
+func _anim_unlock() -> void:
+	_anim_locked = false
+	_anim_oneshot = false
+	_anim_enter(_clip_of(_loco_state()), false)
+
+
+func _tick_anim_state(delta: float) -> void:
+	if _anim == null or _anim.get_animation_list().size() == 0:
+		# 无 clip 的真人模型才退到纯骨骼摆动兜底
+		if _is_human and _skeleton != null:
+			_drive_rig(delta, _move.length() > WALK_ENTER)
+		return
+	# 1) 一次性状态（跳跃 / 三段舞蹈）播完 → 回到对应基础状态
+	if _anim_oneshot and not _anim.is_playing():
+		_anim_finish_oneshot()
+	# 2) 基础状态按摇杆幅度 + 滞回切换（每帧都更新 _anim_loco，单次状态下也一样）
+	var loco := _loco_state()
+	_anim_loco = loco
+	if not _anim_oneshot and not _anim_locked:
+		var want := _clip_of(loco)
+		if want != _anim_state:
+			_anim_enter(want, false)
+
+
+func _state_label() -> String:
+	if _anim_oneshot:
+		return "单次:" + _anim_state
+	if _anim_locked:
+		return "锁定:" + _anim_state
+	if _anim_loco == ST_RUN:
+		return "自动:跑步"
+	if _anim_loco == ST_WALK:
+		return "自动:走路"
+	return "自动:待机"
+
+
+func _self_test_anim_fsm() -> void:
+	"""启动时跑一遍状态切换规则，不改玩家可见状态；跑完复位到 Idle。"""
+	if _anim == null or _anim.get_animation_list().size() == 0:
+		return
+	var rules := []
+	var saved_move := _move
+	var saved_boost := _boost
+	var saved_loco := _anim_loco
+	var s0 := _anim_stops
+	var c0 := _anim_switches
+
+	# 走路 / 跑步按摇杆幅度切换（含滞回边界）
+	_move = Vector2(0.35, 0.0); _anim_loco = ST_IDLE
+	rules.append(["摇杆 0.35 -> WALK", _loco_state() == ST_WALK])
+	_move = Vector2(0.90, 0.0); _anim_loco = ST_WALK
+	rules.append(["摇杆 0.90 -> RUN", _loco_state() == ST_RUN])
+	_move = Vector2(0.68, 0.0); _anim_loco = ST_RUN
+	rules.append(["RUN 滞回 0.68 仍 RUN", _loco_state() == ST_RUN])
+	_move = Vector2(0.05, 0.0); _anim_loco = ST_RUN
+	rules.append(["摇杆归零 -> IDLE", _loco_state() == ST_IDLE])
+	_move = Vector2.ZERO; _anim_loco = ST_IDLE
+	rules.append(["静止 -> IDLE", _loco_state() == ST_IDLE])
+	_boost = false
+
+	# 一次性状态：4 段都要能进、且 loop 被关掉
+	for nm in ANIM_ONESHOT:
+		if not _anim.has_animation(nm):
+			continue
+		_anim_request_oneshot(nm)
+		var c: Animation = _anim.get_animation(nm)
+		rules.append([nm + " 进入单次", _anim_oneshot and _anim_state == nm and c != null and c.loop_mode == Animation.LOOP_NONE])
+		rules.append([nm + " 记录 resume=" + _anim_resume, _anim_resume == "Idle"])
+		_anim_finish_oneshot()
+		rules.append([nm + " 结束回基础", not _anim_oneshot and _anim_state == _clip_of(_loco_state())])
+
+	# 状态切换必须 stop 先于 play：每次切换恰好一次 stop
+	rules.append(["切换先 stop 再 play", _anim_stops - s0 == _anim_switches - c0])
+
+	# UI 让位判定：面板区域 / 四枚按钮区域都不进游戏侧输入
+	var m := _layout()
+	var panel_rect: Rect2 = m["panel"]
+	var saved_vis: bool = _panel != null and _panel.visible
+	if _panel != null:
+		_panel.visible = true   # 面板隐藏时该区本就该放行，这里测「打开时」的让位
+	rules.append(["UI 让位:面板区", _ui_blocks_input(panel_rect.position + Vector2(30, 30))])
+	if _panel != null:
+		_panel.visible = saved_vis
+	var bx0: float = float(m["btn_x0"])
+	var bw: float = float(m["btn_w"])
+	rules.append(["UI 让位:功能键区", _ui_blocks_input(Vector2(bx0 + bw * 0.5, float(m["btn_y"]) + 30.0))])
+	rules.append(["游戏区不被误判为 UI", not _ui_blocks_input(Vector2(_vw * 0.5, 300.0))])
+
+	var ok: int = 0
+	for r in rules:
+		if bool(r[1]):
+			ok += 1
+		else:
+			push_error("[ANIM-FSM] 自检失败: " + String(r[0]))
+	print("[ANIM-FSM-TEST] rules=%d passed=%d stops=%d switches=%d" % [
+		rules.size(), ok, _anim_stops - s0, _anim_switches - c0])
+	_move = saved_move
+	_boost = saved_boost
+	_anim_loco = saved_loco
+	_anim_locked = false
+	_anim_oneshot = false
+	_anim_enter(_clip_of(_loco_state()), false)
+	print("[ANIM-FSM-TEST] reset -> %s" % _anim_state)
 
 
 # ---------------------------------------------------------------- 卡片数据（I 社式：PNG tEXt 自带角色数据）
@@ -824,7 +1043,7 @@ func _refresh_status() -> void:
 	for s in _slot_states:
 		if int(s) > 0:
 			on += 1
-	var act: String = String(ANIM_LABELS[ANIM_CLIPS.find(_manual_anim)]) if _manual_anim != "" else "自动"
+	var act: String = _state_label()
 	_status.text = "当前：%s  ·  %s  ·  %d/14 部位  ·  34 morph 捏脸  ·  动作:%s  ·  肤色:%s" % [
 		_card_char_name, _card_outfit_name, on, act, String(SKIN_TONES[_skin_tone])]
 
@@ -1425,6 +1644,7 @@ func _open_panel(mode: String) -> void:
 		return
 	_panel_mode = mode
 	_panel.visible = true
+	_clear_touch_indices()   # 面板一打开就取消未结束的摇杆/转视角手势
 	_clear_panel()
 	if mode == "face":
 		_portrait = _is_human
@@ -1477,7 +1697,7 @@ func _open_panel(mode: String) -> void:
 		_portrait = false
 		_panel_body.add_child(_label("人体动作 · 8 段骨骼动画（Mesh2Motion 66 骨骼标准 / CC0）", 12, Color8(127, 151, 168)))
 		var ab0 := Button.new()
-		ab0.text = "自动：摇杆走 / 动作键跑"
+		ab0.text = "自动：摇杆幅度决定走 / 跑"
 		ab0.pressed.connect(_on_auto_anim)
 		_panel_body.add_child(ab0)
 		for i in range(ANIM_CLIPS.size()):
@@ -1486,7 +1706,7 @@ func _open_panel(mode: String) -> void:
 			ab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			ab.pressed.connect(_on_play_anim.bind(i))
 			_panel_body.add_child(ab)
-		_panel_body.add_child(_label("Jump 单次，其余循环；手动选动作后自动切换暂停。", 11, Color8(240, 201, 135)))
+		_panel_body.add_child(_label("Jump / 三段舞蹈播一次，结束回到摇杆对应的待机/走路/跑步；选基础动作会暂停自动切换，点上面「自动」恢复。", 11, Color8(240, 201, 135)))
 	elif mode == "outfit":
 		_portrait = false
 		_panel_body.add_child(_label("14 个部位独立换装（Frever 衣柜分类）", 12, Color8(127, 151, 168)))
@@ -1626,17 +1846,16 @@ func _on_play_anim(i: int) -> void:
 	if not _anim.has_animation(nm):
 		_show_toast("动画缺失：" + nm)
 		return
-	_manual_anim = nm
-	_anim.stop()
-	_anim.play(nm, 0.22)
-	_last_anim = nm
+	if ANIM_ONESHOT.has(nm):
+		_anim_request_oneshot(nm)     # 跳完 / 跳完舞自动回对应基础状态
+	else:
+		_anim_set_locked(nm)          # 手选基础动作 → 暂停自动切换
 	_show_toast("动作：" + String(ANIM_LABELS[i]))
-	_refresh_status()
 
 
 func _on_auto_anim() -> void:
-	_manual_anim = ""
-	_show_toast("恢复自动：摇杆走 / 动作键跑")
+	_anim_unlock()
+	_show_toast("恢复自动：摇杆幅度决定走路 / 跑步")
 	_refresh_status()
 
 
@@ -1721,7 +1940,11 @@ func _on_save_card() -> void:
 
 func _on_face() -> void: _open_panel("face")
 func _on_outfit() -> void: _open_panel("outfit")
-func _on_action() -> void: _boost = not _boost
+func _on_action() -> void:
+	_boost = not _boost
+	# 只改状态变量、不直接碰 AnimationPlayer：下一帧由状态机按新 boost 重算基础档
+	_show_toast("加速：" + ("开" if _boost else "关"))
+	_refresh_status()
 
 
 func _on_swap() -> void:
@@ -1795,22 +2018,57 @@ func _card_index_at(p: Vector2) -> int:
 	var idx: int = row * cols + col
 	return idx if idx < _cards.size() else -1
 
+func _ui_blocks_input(p: Vector2) -> bool:
+	# 竖屏下编辑面板覆盖卡片条/摇杆/按钮，四枚功能键本身也是 Button。
+	# 这些区域的触摸必须完整让给 Godot GUI，否则 _input 会与 pressed 信号双触发。
+	if _panel != null and _panel.visible:
+		var pr := _panel.get_global_rect()
+		if pr.has_point(p):
+			return true
+	for b in _action_btns:
+		var btn: Button = b as Button
+		if btn != null and is_instance_valid(btn) and btn.get_global_rect().has_point(p):
+			return true
+	return false
+
+
+func _clear_touch_indices() -> void:
+	_joy_index = -1
+	_look_index = -1
+	_move = Vector2.ZERO
+	if _knob != null:
+		_knob.position = Vector2(42, 42)
+
+
 func _input(event: InputEvent) -> void:
-	var look_zone: Rect2 = _layout()["look_zone"]
+	var m := _layout()
+	var look_zone: Rect2 = m["look_zone"]
+	var joy_size: float = float(m["joy_size"])
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
 		if t.pressed:
+			# ① UI 优先：点在按钮 / 已打开面板内 → 不设 handled，让 GUI 自己发 pressed。
+			#    这是「UI 按钮和触摸输入不冲突」的关键，游戏侧一律不抢这次触摸。
+			if _ui_blocks_input(t.position):
+				return
+			# ② 卡片条：holder 是 MOUSE_FILTER_IGNORE，GUI 不消费，仍需手工命中
 			var ci: int = _card_index_at(t.position)
 			if ci >= 0:
-				_activate_card(ci)   # 直接命中，不依赖 Button 信号（安卓触摸必达）
+				_activate_card(ci)
+				get_viewport().set_input_as_handled()
 				return
-			var joy_rect := Rect2(_joy_origin, Vector2(140, 140))
+			# ③ 摇杆
+			var joy_rect := Rect2(_joy_origin, Vector2(joy_size, joy_size))
 			if joy_rect.has_point(t.position):
 				_joy_index = t.index
 				_update_joy(t.position)
-			elif look_zone.has_point(t.position) and not _panel.visible:
+				get_viewport().set_input_as_handled()
+				return
+			# ④ 上半屏转视角
+			if look_zone.has_point(t.position) and not _panel.visible:
 				_look_index = t.index
 				_look_last = t.position
+				get_viewport().set_input_as_handled()
 		else:
 			if t.index == _joy_index:
 				_joy_index = -1
@@ -1821,13 +2079,16 @@ func _input(event: InputEvent) -> void:
 				_look_index = -1
 	elif event is InputEventScreenDrag:
 		var d := event as InputEventScreenDrag
-		if d.index == _joy_index:
+		# 面板打开后，任何进行中的手势都失效，避免拖面板时还在转视角/走路
+		if _panel != null and _panel.visible:
+			_clear_touch_indices()
+			return
+		if d.index == _joy_index and not _ui_blocks_input(d.position):
 			_update_joy(d.position)
-		elif d.index == _look_index:
+		elif d.index == _look_index and not _ui_blocks_input(d.position):
 			_yaw -= (d.position.x - _look_last.x) * 0.005
 			_pitch = clampf(_pitch + (d.position.y - _look_last.y) * 0.003, -0.05, 0.70)
 			_look_last = d.position
-
 
 func _update_joy(p: Vector2) -> void:
 	var center := _joy_origin + Vector2(70, 70)
@@ -1845,41 +2106,19 @@ func _process(delta: float) -> void:
 	if not _smoke_printed:
 		_smoke_printed = true
 		print("[SMOKE] _process frame 1 ok: fps=%d" % int(Engine.get_frames_per_second()))
-	var moving := _move.length() > 0.12
+	# 先跑状态机，位移速度才能和当前动画档一致
+	_tick_anim_state(delta)
+	var moving := _move.length() > WALK_ENTER
 
 	if moving:
 		var fwd := Vector3(-sin(_yaw), 0, -cos(_yaw))
 		var right := Vector3(cos(_yaw), 0, -sin(_yaw))
 		var dir := (fwd * _move.y + right * _move.x).normalized()
-		var speed := 3.4 if _boost else 2.1
+		var speed := 3.4 if _anim_loco == ST_RUN else 2.1
 		_root.position += dir * speed * delta
 		_root.position.x = clampf(_root.position.x, -27.0, 27.0)
 		_root.position.z = clampf(_root.position.z, -27.0, 27.0)
 		_root.rotation.y = lerp_angle(_root.rotation.y, atan2(dir.x, dir.z), 0.18)
-
-	if _is_human and _anim != null and _anim.get_animation_list().size() > 0:
-		# 真人优先用 GLB 里的 8 段骨骼 clip（不再是纯正弦摆动）；
-		# 手动选了动作就锁住，否则按移动状态自动切 Idle/Walk/Run。
-		var target := _manual_anim
-		if target == "":
-			if moving:
-				target = _pick_anim("Run" if _boost else "Walk", "Idle")
-			else:
-				target = _pick_anim("Idle", "Walk")
-		if target != "" and target != _last_anim:
-			_anim.play(target, 0.22)
-			_last_anim = target
-	elif _is_human and _skeleton != null:
-		_drive_rig(delta, moving)
-	elif _anim != null:
-		var target := ""
-		if moving:
-			target = _pick_anim("Run" if _boost else "Walk", "Idle")
-		else:
-			target = _pick_anim("Idle", "Walk")
-		if target != "" and target != _last_anim:
-			_anim.play(target, 0.22)
-			_last_anim = target
 
 	# 竖屏底部有 430px 操作区，相机与注视点同步下移 _view_shift：
 	# 这是纯平移，视线方向不变，人物在画面里整体上移、不会被卡片条挡住。
@@ -1904,5 +2143,5 @@ func _process(delta: float) -> void:
 			_toast.visible = false
 
 	if _hud_fps != null:
-		var suffix := " · RUN" if _boost else ""
+		var suffix := " · RUN" if _anim_loco == ST_RUN else ""
 		_hud_fps.text = str(int(Engine.get_frames_per_second())) + " FPS" + suffix
