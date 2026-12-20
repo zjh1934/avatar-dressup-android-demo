@@ -18,6 +18,10 @@ const MODEL_FOX := "res://assets/models/Fox.glb"
 const DESIGN_W := 720.0
 const DESIGN_H := 1280.0
 
+# 多点触控归属状态机（v1.3.0 输入层）：纯逻辑，不进场景树，不感知动画/换装
+const MT := preload("res://scripts/mt_state.gd")
+var _mt: RefCounted = null
+
 # 8 段骨骼动画（tools/build_human_anims.py 写进 GLB，Godot 导入为 AnimationPlayer clip）
 const ANIM_CLIPS := ["Idle", "Walk", "Run", "Sprint", "Jump",
 	"Dance_Simple", "Dance_BodyRoll", "Dance_Charleston"]
@@ -202,6 +206,8 @@ func _ready() -> void:
 	_apply_look()
 	_self_test_outfit()
 	_self_test_anim_fsm()
+	_mt_bind()
+	_self_test_multitouch()
 
 	print("[SMOKE] _ready ok: model=%s bones=%d anims=%d morphs=%d cards=%d" % [
 		_current_model_path.get_file(),
@@ -1656,6 +1662,7 @@ func _open_panel(mode: String) -> void:
 	_panel_mode = mode
 	_panel.visible = true
 	_clear_touch_indices()   # 面板一打开就取消未结束的摇杆/转视角手势
+	_mt_cancel_modal()       # 归属表只撤游戏手势，保留 UI 手指
 	_clear_panel()
 	if mode == "face":
 		_portrait = _is_human
@@ -1985,6 +1992,12 @@ func _relayout() -> void:
 		_joy_panel.size = Vector2(m["joy_size"], m["joy_size"])
 		if _knob != null:
 			_knob.position = Vector2(42, 42)
+	# 尺寸/方向变化属于模态变化：撤游戏手势并重注区域，避免残留手指驱动旧布局
+	_mt_cancel_modal()
+	if _mt != null:
+		_mt.joy_rect = Rect2(_joy_origin, Vector2(float(m["joy_size"]), float(m["joy_size"])))
+		_mt.look_rect = m["look_zone"]
+		_mt.look_enabled = not (_panel != null and _panel.visible)
 	for i in range(_action_btns.size()):
 		var b: Button = _action_btns[i] as Button
 		if b != null:
@@ -2055,9 +2068,16 @@ func _input(event: InputEvent) -> void:
 	var m := _layout()
 	var look_zone: Rect2 = m["look_zone"]
 	var joy_size: float = float(m["joy_size"])
+	# [v1.3.0] 有手指压在 UI 上时，丢弃 Godot 从触摸合成的鼠标事件；只 return 不消费，
+	# Button 仍靠 emulate_touch_from_mouse 收到 pressed/released。
+	if _mt != null and _mt.drop_mouse and (event is InputEventMouseMotion or event is InputEventMouseButton):
+		return
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
 		if t.pressed:
+			# [v1.3.0] 按下先定归属，之后的拖动/抬起只看归属，不按位置重判
+			var r := _mt_press(t.index, t.position)
+			var k: int = int(r["kind"])
 			# ① UI 优先：点在按钮 / 已打开面板内 → 不设 handled，让 GUI 自己发 pressed。
 			#    这是「UI 按钮和触摸输入不冲突」的关键，游戏侧一律不抢这次触摸。
 			if _ui_blocks_input(t.position):
@@ -2065,34 +2085,36 @@ func _input(event: InputEvent) -> void:
 			# ② 卡片条：holder 是 MOUSE_FILTER_IGNORE，GUI 不消费，仍需手工命中
 			var ci: int = _card_index_at(t.position)
 			if ci >= 0:
-				_activate_card(ci)
+				if k == _mt.CARD:
+					_activate_card(ci)
 				get_viewport().set_input_as_handled()
 				return
-			# ③ 摇杆
+			# ③ 摇杆：只由占用 joy_owner 的那一根手指驱动
 			var joy_rect := Rect2(_joy_origin, Vector2(joy_size, joy_size))
 			if joy_rect.has_point(t.position):
-				_joy_index = t.index
-				_update_joy(t.position)
+				if k == _mt.JOY and int(_mt.joy_owner) == t.index:
+					_joy_index = t.index
+					_update_joy(t.position)
 				get_viewport().set_input_as_handled()
 				return
-			# ④ 上半屏转视角
+			# ④ 上半屏转视角：只由占用 look_owner 的那一根手指驱动
 			if look_zone.has_point(t.position) and not _panel.visible:
-				_look_index = t.index
-				_look_last = t.position
+				if k == _mt.LOOK and int(_mt.look_owner) == t.index:
+					_look_index = t.index
+					_look_last = t.position
+				_mt_note_look(t.index, t.position)
 				get_viewport().set_input_as_handled()
 		else:
-			if t.index == _joy_index:
-				_joy_index = -1
-				_move = Vector2.ZERO
-				if _knob != null:
-					_knob.position = Vector2(42, 42)
-			if t.index == _look_index:
-				_look_index = -1
+			# [v1.3.0] 抬起按归属收尾，不再硬编码比较 index
+			_mt_release(t.index)
 	elif event is InputEventScreenDrag:
 		var d := event as InputEventScreenDrag
 		# 面板打开后，任何进行中的手势都失效，避免拖面板时还在转视角/走路
 		if _panel != null and _panel.visible:
-			_clear_touch_indices()
+			_mt_cancel_modal()
+			return
+		# [v1.3.0] 拖动必须「归属匹配」才进入游戏侧分派
+		if not _mt_drag(d.index, d.position):
 			return
 		if d.index == _joy_index and not _ui_blocks_input(d.position):
 			_update_joy(d.position)
@@ -2109,6 +2131,164 @@ func _update_joy(p: Vector2) -> void:
 	_move = Vector2(v.x / _joy_radius, -v.y / _joy_radius)
 	if _knob != null:
 		_knob.position = Vector2(42, 42) + v
+
+
+func _mt_bind() -> void:
+	# 多点触控粘合层（v1.3.0 输入层）：唯一允许访问 _mt 的 7 个函数之一；
+	# 动画状态机、换装、人体模型、美术资源均不在这里触及。
+	if _mt == null:
+		_mt = MT.new()
+	var m := _layout()
+	var js: float = float(m["joy_size"])
+	_mt.joy_rect = Rect2(_joy_origin, Vector2(js, js))
+	_mt.look_rect = m["look_zone"]
+	_mt.look_enabled = not (_panel != null and _panel.visible)
+	_mt.ui_block_fn = Callable(self, "_ui_blocks_input")   # 复用基线函数，不改它
+	_mt.card_index_fn = Callable(self, "_card_index_at")   # 复用基线函数，不改它
+
+
+func _mt_press(idx: int, p: Vector2) -> Dictionary:
+	# 只做归属登记；所有副作用留在 _input，保证唯一入口
+	_mt_bind()
+	return _mt.press(idx, p)
+
+
+func _mt_drag(idx: int, p: Vector2) -> bool:
+	# 归属判定只看 index，不看位置；p 仅用于与调用点对齐
+	return _mt != null and bool(_mt.drag(idx)["consume"])
+
+
+func _mt_note_look(idx: int, p: Vector2) -> void:
+	# 幂等兜底：正常路径 _mt_press 已登记，本函数因 has_touch 提前 return，
+	# 绝不二次 press，也不污染 presses 计数
+	if _mt == null or _mt.has_touch(idx):
+		return
+	if _look_index == idx:
+		_mt.press(idx, p)
+
+
+func _mt_release(idx: int) -> Dictionary:
+	_mt_bind()
+	var r: Dictionary = _mt.release(idx)
+	if bool(r.get("joy_reset", false)):
+		var saved_look := _look_index
+		_clear_touch_indices()          # 复用基线复位（唯一一次）
+		_look_index = saved_look        # 基线函数会连带清视角，这里还原：摇杆松开不影响视角
+	elif int(r["kind"]) == _mt.LOOK:
+		_look_index = -1
+	return r
+
+
+func _mt_cancel_modal() -> void:
+	_mt_bind()
+	for _id in _mt.cancel_game_gestures():
+		_clear_touch_indices()
+	_mt.look_enabled = not (_panel != null and _panel.visible)
+
+
+func _self_test_multitouch() -> void:
+	"""6 条运行时自检：模拟多指按下/拖动/抬起，跑完复位，不改玩家可见状态。"""
+	_mt_bind()
+	var rules := []
+	var saved_move := _move
+	var saved_yaw := _yaw
+	var saved_pitch := _pitch
+	var saved_joy := _joy_index
+	var saved_look := _look_index
+	var saved_look_last := _look_last
+	var saved_knob := Vector2(42, 42)
+	if _knob != null:
+		saved_knob = _knob.position
+	var saved_panel: bool = _panel != null and _panel.visible
+
+	var m := _layout()
+	var joy: Vector2 = m["joy"]
+	var js: float = float(m["joy_size"])
+	var joy_pt := joy + Vector2(js * 0.5, js * 0.5)
+	var btn_pt := Vector2(float(m["btn_x0"]) + float(m["btn_w"]) * 0.5,
+		float(m["btn_y"]) + float(m["btn_h"]) * 0.5)
+	var look_pt := Vector2(_vw * 0.5, 300.0)
+	var mk_touch := func(idx: int, p: Vector2, pressed: bool) -> InputEvent:
+		var e := InputEventScreenTouch.new()
+		e.index = idx
+		e.position = p
+		e.pressed = pressed
+		return e
+	var mk_drag := func(idx: int, p: Vector2) -> InputEvent:
+		var e := InputEventScreenDrag.new()
+		e.index = idx
+		e.position = p
+		return e
+
+	# ① 手指 0 按摇杆并拖动
+	_input(mk_touch.call(0, joy_pt, true))
+	_input(mk_drag.call(0, joy_pt + Vector2(40, 0)))
+	rules.append(["① 摇杆独立按下", _joy_index == 0 and int(_mt.owner_of(0)) == _mt.JOY and _move.length() > 0.5])
+	var move_held := _move
+
+	# ② 手指 1 按功能键；手指 4 抢摇杆应被拒
+	_input(mk_touch.call(1, btn_pt, true))
+	var reject_before := int(_mt.rejected)
+	_input(mk_touch.call(4, joy_pt + Vector2(2, 2), true))
+	rules.append(["② 按住摇杆点按钮不打断", int(_mt.owner_of(1)) == _mt.UI
+		and _joy_index == 0 and _move.is_equal_approx(move_held)
+		and int(_mt.rejected) > reject_before and not _mt.has_touch(4)])
+	rules.append(["② UI 手指触发伪鼠标屏蔽", bool(_mt.drop_mouse)])
+
+	# ③ UI 手指拖动不转视角
+	var yaw_before := _yaw
+	var pitch_before := _pitch
+	_input(mk_drag.call(1, btn_pt + Vector2(20, 20)))
+	rules.append(["③ 滑动 UI 不转视角", is_equal_approx(_yaw, yaw_before) and is_equal_approx(_pitch, pitch_before)])
+
+	# ④ 按钮抬起不影响摇杆；随后摇杆手指抬起才复位
+	_input(mk_touch.call(1, btn_pt, false))
+	rules.append(["④ 按钮抬起不影响摇杆", _joy_index == 0 and not _move.is_equal_approx(Vector2.ZERO)
+		and int(_mt.ui_touch_count()) == 0])
+	_input(mk_touch.call(0, joy_pt, false))
+	rules.append(["④ 摇杆手指抬起才复位", _joy_index == -1 and _move.is_equal_approx(Vector2.ZERO)])
+
+	# ⑤ 视角手指独立，摇杆已复位后重复抬起也不影响它
+	_input(mk_touch.call(5, look_pt, true))
+	_input(mk_drag.call(5, look_pt + Vector2(14, 6)))
+	var yaw_look := _yaw
+	rules.append(["⑤ 视角归属独立", int(_mt.owner_of(5)) == _mt.LOOK and _look_index == 5
+		and not is_equal_approx(yaw_look, yaw_before)])
+	_input(mk_touch.call(0, joy_pt, false))
+	rules.append(["⑤ 摇杆松开不影响视角", _look_index == 5 and is_equal_approx(_yaw, yaw_look)])
+	_input(mk_touch.call(5, look_pt, false))
+
+	# ⑥ 模态取消：残留游戏手势归零，UI 手指保留
+	_input(mk_touch.call(0, joy_pt, true))
+	_input(mk_touch.call(1, btn_pt, true))
+	_mt_cancel_modal()
+	rules.append(["⑥ 模态取消归零且保留 UI 手指", _joy_index == -1 and _move.is_equal_approx(Vector2.ZERO)
+		and int(_mt.ui_touch_count()) == 1 and int(_mt.owner_of(1)) == _mt.UI])
+	_input(mk_touch.call(1, btn_pt, false))
+
+	var ok: int = 0
+	for r in rules:
+		if bool(r[1]):
+			ok += 1
+		else:
+			push_error("[MULTITOUCH] 自检失败: " + String(r[0]))
+	print("[MT-TEST] rules=%d passed=%d" % [rules.size(), ok])
+
+	# 复位：撤归属表 + 恢复全部玩家可见状态
+	_mt_cancel_modal()
+	if _panel != null:
+		_panel.visible = saved_panel
+	_move = saved_move
+	_yaw = saved_yaw
+	_pitch = saved_pitch
+	_joy_index = saved_joy
+	_look_index = saved_look
+	_look_last = saved_look_last
+	if _knob != null:
+		_knob.position = saved_knob
+	_mt.look_enabled = not (_panel != null and _panel.visible)
+	print("[MT-TEST] reset -> joy=%d look=%d ui=%d move=%.2f" % [
+		_joy_index, _look_index, int(_mt.ui_touch_count()), _move.length()])
 
 
 func _process(delta: float) -> void:
