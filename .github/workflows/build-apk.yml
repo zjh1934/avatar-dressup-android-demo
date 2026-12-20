@@ -274,6 +274,16 @@ jobs:
             echo "::error::换装自检未通过：8 张卡没有全部换上 atlas"
             exit 1
           fi
+          if ! grep -qE '\[MT-TEST\] rules=[1-9][0-9]* passed=' runtime.log; then
+            echo "::error::多点触控运行时自检没有跑起来"
+            exit 1
+          fi
+          MT_LINE=$(grep -F '[MT-TEST]' runtime.log | tail -1)
+          MT_RULES=$(echo "$MT_LINE" | grep -oE 'rules=[0-9]+ passed=[0-9]+' | head -1)
+          MT_N=$(echo "$MT_RULES" | sed -n 's/.*rules=\([0-9]*\).*/\1/p')
+          MT_P=$(echo "$MT_RULES" | sed -n 's/.*passed=\([0-9]*\)/\1/p')
+          [ "$MT_N" = "$MT_P" ] || { echo "::error::多点触控自检有失败规则: $MT_RULES"; exit 1; }
+          echo "  多点触控自检: $MT_RULES 全部通过"
           if [ "$RC" != "0" ]; then
             echo "::error::Godot 退出码异常 RC=$RC"
             exit 1

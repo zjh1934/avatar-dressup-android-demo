@@ -1,3 +1,19 @@
+## v0.1.0 · 多点触控输入层（v1.3.0）
+
+**直接下载（直链永久不变）**：[avatar-dressup-demo.apk](https://github.com/zjh1934/avatar-dressup-android-demo/releases/download/v0.1.0/avatar-dressup-demo.apk)
+
+装过上一版直接覆盖，不用卸。versionName `1.3.0`。
+
+### 这次：多指互不打架
+
+摇杆、转视角、功能键/换装面板、卡片各有独立 touch ID 归属：按下时一次定终身，之后拖动与抬起只看归属，不按位置重判。按住摇杆点按钮不打断移动，按钮松开不影响摇杆；摇杆只在自己的手指抬起、系统取消或面板打开/重布局时回中。UI 手指全程让给 Godot GUI，不与 `pressed` 信号双触发。
+
+同步修掉一个基线坐标问题：`_joy_origin` 初值仍是横屏的 `(24,556)`，与竖屏 `_layout()` 的 `(24,1090)` 不一致，导致摇杆命中矩形落在屏幕中部；现在 `_ready()` 里显式同步。
+
+CI 新增 `[MT-TEST]` 真绿断言（自检条数必须等于通过条数），函数指纹保证 87 个基线函数中只有 `_input/_ready/_open_panel/_relayout` 被改动，动画状态机、换装、人体模型与美术资源零改动。
+
+---
+
 ## v0.1.0 · 竖屏重排 APK（9:16 单手操作）
 
 **直接下载（直链永久不变）**：[avatar-dressup-demo.apk](https://github.com/zjh1934/avatar-dressup-android-demo/releases/download/v0.1.0/avatar-dressup-demo.apk)

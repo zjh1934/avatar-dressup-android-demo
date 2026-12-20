@@ -200,6 +200,7 @@ func _ready() -> void:
 	_build_fox()
 	_load_cards()
 	_build_ui()
+	_joy_origin = lm_joy   # [v1.3.0] 同步输入命中矩形与 _layout() 竖屏摇杆坐标（基线初值 24,556 会点不中）
 	if _cards.size() > 0:
 		_activate_card(0)
 	_apply_morphs()
